@@ -47,6 +47,17 @@
     </select>
   </label>
 
+  <label>Netflix audio source
+    <select id="netflixCapture">
+      <option value="auto">Automatic (recommended)</option>
+      <option value="tab">Always tab audio</option>
+      <option value="system">Always system audio (screen share)</option>
+    </select>
+  </label>
+  <div class="hint">On some Windows PCs Netflix plays its audio outside Chrome, so tab audio records silence.
+    Automatic detects this and records system audio instead (Chrome asks you to share your screen once per session).
+    YouTube always uses tab audio.</div>
+
   <h2>Subtitles</h2>
   <label>Subtitle language code <input type="text" id="subtitleLanguage"></label>
   <label>Prefer closed captions [CC] <input type="checkbox" id="preferClosedCaptions"></label>

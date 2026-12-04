@@ -31,6 +31,13 @@ A Chrome extension for sentence mining Japanese from **Netflix** and **YouTube**
 
 **Audio capture must be on for the tab.** Click the manapua toolbar icon or press **Alt+K** once per tab. Chrome only lets an extension capture a tab's audio after you invoke the extension on that tab. Pressing it again closes the panel.
 
+**Netflix on some Windows PCs.** Chrome sometimes plays Netflix through Windows Media Foundation using hardware DRM. Its audio then never passes through Chrome, so tab capture records silence. manapua detects this from the DRM Netflix uses, or from a silent recording, and records **system audio** for Netflix instead:
+
+1. The first time you click Record in a browsing session, Chrome asks what to share.
+2. Choose **Entire screen** and turn on **Share system audio**.
+
+The share stays on until you stop it from Chrome's sharing bar or the "stop" link in the panel. Anything else playing on the PC during a recording ends up in the clip. YouTube always uses tab audio. You can force either source for Netflix in Options.
+
 **Order doesn't matter.** You can also open the panel first (Alt+K), pick the sentence, record, and then add the card in Yomitan. You can also use **Use last added card** to target the newest card yourself.
 
 **Discard card** deletes the Yomitan card from Anki if you change your mind.

@@ -17,6 +17,15 @@ MP.mixToMono = function mixToMono(buffer) {
   return out;
 };
 
+/** True if a recording is (near) digital silence, e.g. tab capture of Media Foundation playback. */
+MP.isSilent = function isSilent(buffer, threshold = 0.0005) {
+  for (let c = 0; c < buffer.numberOfChannels; c++) {
+    const d = buffer.getChannelData(c);
+    for (let i = 0; i < d.length; i++) if (Math.abs(d[i]) > threshold) return false;
+  }
+  return true;
+};
+
 /** Merge overlapping [a, b] intervals, clamped to [0, dur]. */
 function mpMergeIntervals(list, dur) {
   const sorted = list

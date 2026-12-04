@@ -15,12 +15,14 @@ async function mpWaitForSeek(adapter, target) {
 }
 
 /**
- * Record the media range [t0, t1] (seconds). onProgress(fraction) is called while recording.
- * Returns { bytes, mimeType, mediaStart, mediaEnd } where mediaStart is the video time at recording time 0.
+ * Record the media range [t0, t1] (seconds) with capture mode 'tab' or 'system' (see capture.js).
+ * onProgress(fraction) is called while recording.
+ * Returns { bytes, mimeType, mediaStart, mediaEnd, warnings } where mediaStart is the video time at recording time 0.
  */
-MP.recordRange = async function recordRange(adapter, t0, t1, onProgress = () => {}) {
-  const status = await MP.bg('capture-status');
-  if (!status.armed) throw new Error(MP_NOT_ARMED);
+MP.recordRange = async function recordRange(adapter, t0, t1, onProgress = () => {}, mode = 'tab') {
+  if (!(await MP.capture.isReady(mode))) {
+    throw new Error(mode === 'system' ? 'System audio sharing isn\'t on. Click Record to share again.' : MP_NOT_ARMED);
+  }
   let video = adapter.getVideo();
   if (!video) throw new Error('No video element found');
   if (video.muted || video.volume === 0) throw new Error('The video is muted. Unmute it so its audio can be recorded.');
@@ -48,7 +50,7 @@ MP.recordRange = async function recordRange(adapter, t0, t1, onProgress = () => 
     if (!reached) throw new Error('Playback did not reach the start of the clip (buffering?). Try again.');
 
     const before = adapter.getVideo().currentTime;
-    await MP.bg('rec-start');
+    await MP.capture.start(mode);
     started = true;
     const after = adapter.getVideo().currentTime;
     const mediaStart = (before + after) / 2;
@@ -66,15 +68,15 @@ MP.recordRange = async function recordRange(adapter, t0, t1, onProgress = () => 
     video.removeEventListener('waiting', onWaiting);
     const mediaEnd = adapter.getVideo().currentTime;
 
-    const res = await MP.bg('rec-stop');
+    const res = await MP.capture.stop(mode);
     started = false;
     await adapter.pause();
     if (!done) throw new Error('Recording timed out (video stalled?). Try again.');
     if (stalls) warnings.push('The video buffered during recording, so the audio may have a gap.');
-    return { bytes: MP.base64ToBytes(res.base64), mimeType: res.mimeType, mediaStart, mediaEnd, warnings };
+    return { bytes: res.bytes, mimeType: res.mimeType, mediaStart, mediaEnd, warnings };
   } finally {
     if (started) {
-      await MP.bg('rec-cancel').catch(() => {});
+      await MP.capture.cancel(mode).catch(() => {});
       await adapter.pause().catch(() => {});
     }
   }

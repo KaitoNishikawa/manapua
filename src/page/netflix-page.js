@@ -3,6 +3,44 @@
 (() => {
   'use strict';
 
+  // ---------------------------------------------------------------- DRM detection
+  // On Windows, Chrome may play Netflix through Media Foundation (hardware PlayReady / hardware Widevine).
+  // That audio bypasses Chrome's pipeline, so tab capture records silence. We note which key system
+  // the <video> actually uses so the content script can switch to system-audio capture.
+  const accessInfo = new WeakMap();
+  let currentDrm = null;
+
+  /** Summarise a MediaKeySystemAccess: key system, robustness levels, and whether it's a hardware path. */
+  function describeAccess(access) {
+    let robustness = [];
+    try {
+      const cfg = access.getConfiguration();
+      robustness = [...(cfg.videoCapabilities || []), ...(cfg.audioCapabilities || [])]
+        .map((c) => c.robustness || '').filter(Boolean);
+    } catch (e) { /* ignore */ }
+    const keySystem = access.keySystem;
+    const hardware = /playready/i.test(keySystem) || robustness.some((r) => /HW_SECURE|3000/.test(r));
+    return { keySystem, robustness, hardware };
+  }
+
+  try {
+    const origCreate = MediaKeySystemAccess.prototype.createMediaKeys;
+    /** Remember which access produced each MediaKeys object. */
+    MediaKeySystemAccess.prototype.createMediaKeys = function manapuaCreateMediaKeys() {
+      const access = this;
+      return origCreate.apply(this, arguments).then((mk) => {
+        try { accessInfo.set(mk, describeAccess(access)); } catch (e) { /* ignore */ }
+        return mk;
+      });
+    };
+    const origSet = HTMLMediaElement.prototype.setMediaKeys;
+    /** Record the DRM in use when Netflix attaches keys to a <video>. */
+    HTMLMediaElement.prototype.setMediaKeys = function manapuaSetMediaKeys(mk) {
+      if (mk && accessInfo.has(mk)) currentDrm = accessInfo.get(mk);
+      return origSet.apply(this, arguments);
+    };
+  } catch (e) { /* EME unavailable */ }
+
   /** Netflix's internal player API object, if loaded. */
   function getAPI() {
     try {
@@ -86,7 +124,7 @@
       try {
         title = getAPI().getVideoMetadataByVideoId(p.getMovieId()).getCurrentVideo().getTitle() || '';
       } catch (e) { /* optional */ }
-      return { ready: true, mediaKey: String(p.getMovieId()), title, tracks };
+      return { ready: true, mediaKey: String(p.getMovieId()), title, tracks, drm: currentDrm };
     },
 
     /** Get a download URL for a track, briefly switching Netflix to it if Netflix hasn't fetched it yet. */

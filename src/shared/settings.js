@@ -12,6 +12,7 @@ const MANAPUA_DEFAULTS = {
   padBefore: 1.5,
   padAfter: 1.5,
   mp3Bitrate: 128,
+  netflixCapture: 'auto', // 'auto' = system audio only when Netflix plays via Media Foundation; 'tab' | 'system' to force
   subtitleLanguage: 'ja',
   preferClosedCaptions: false,
   overlayEnabled: true,

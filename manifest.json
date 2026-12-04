@@ -47,6 +47,7 @@
         "src/content/subtitles.js",
         "src/content/adapters.js",
         "src/content/audio.js",
+        "src/content/capture.js",
         "src/content/recorder.js",
         "src/content/anki.js",
         "src/content/ui.js",

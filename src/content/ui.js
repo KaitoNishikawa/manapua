@@ -37,6 +37,9 @@ MP.App = class App {
     this.recording = null;
     this.note = null;
     this.armed = false;
+    this.drm = null; // Netflix DRM in use, from the page script ({ keySystem, robustness, hardware })
+    this.forceSystem = false; // set after a silent Netflix tab recording
+    MP.capture.onChange = () => { this._renderStatus(); this._renderAudio(); };
     this.ankiOk = null;
     this.ankiError = '';
     this.preview = null;
@@ -189,6 +192,11 @@ MP.App = class App {
       return;
     }
     if (!info || !info.ready) return;
+    if (info.drm && JSON.stringify(info.drm) !== JSON.stringify(this.drm)) {
+      this.drm = info.drm;
+      this._renderStatus();
+      this._renderAudio();
+    }
     if (info.mediaKey !== this.media.key) {
       this._resetMedia(info);
     } else if (JSON.stringify(info.tracks.map((t) => t.id)) !== JSON.stringify(this.media.tracks.map((t) => t.id))) {
@@ -485,10 +493,28 @@ MP.App = class App {
 
   // ------------------------------------------------------------ Recording
 
-  /** Record the selected lines (whole lines) plus padding. */
+  /**
+   * Capture mode for this page: 'system' only on Netflix when it plays through Windows Media Foundation
+   * (detected from its DRM, or after a silent tab recording), unless overridden in options. YouTube is always 'tab'.
+   */
+  captureMode() {
+    if (this.adapter.name !== 'netflix') return 'tab';
+    const pref = this.settings.netflixCapture;
+    if (pref === 'tab' || pref === 'system') return pref;
+    return (this.drm && this.drm.hardware) || this.forceSystem ? 'system' : 'tab';
+  }
+
+  /** Record the selected lines (whole lines) plus padding. Called directly from the Record click. */
   async record() {
     if (!this.sel) { this.toast('Select a sentence in the transcript first.', 'error'); return; }
     if (this.recording) return;
+    const mode = this.captureMode();
+    // getDisplayMedia needs the click's user gesture, so ask for the screen share before any await.
+    let sharePromise = null;
+    if (mode === 'system' && !MP.capture.systemLive()) {
+      this.toast('Netflix needs system audio: choose "Entire screen" and turn on "Share system audio" (once per session).');
+      sharePromise = MP.capture.requestSystem();
+    }
     const cues = this.media.cues;
     const { s, e } = this.sel;
     const t0 = Math.max(0, cues[s].start - this.settings.padBefore);
@@ -498,10 +524,18 @@ MP.App = class App {
     this.recording = { progress: 0 };
     this._renderAudio();
     try {
+      if (sharePromise) await sharePromise;
       const r = await MP.recordRange(this.adapter, t0, t1, (p) => {
         if (this.recording) { this.recording.progress = p; this._renderRecordingProgress(); }
-      });
+      }, mode);
       const buffer = await MP.decodeAudio(r.bytes);
+      if (MP.isSilent(buffer)) {
+        if (this._onSilentRecording(mode)) {
+          this.recording = null;
+          this._renderAll();
+          return;
+        }
+      }
       const spans = cues.slice(s, e + 1).map((c) => ({ start: c.start - r.mediaStart, end: c.end - r.mediaStart }));
       this._dropRecording();
       this.rec = { buffer, spans, selKey, canvas: MP.el('canvas', { className: 'mp-wave' }), editor: null };
@@ -519,6 +553,24 @@ MP.App = class App {
       if (/capture is off/i.test(err.message)) { this.armed = false; this._renderStatus(); }
     }
     this._renderCard();
+  }
+
+  /**
+   * Handle a silent recording. On Netflix in auto mode, a silent tab recording means Media Foundation playback
+   * that DRM detection missed: switch this session to system audio and return true (recording discarded).
+   * Otherwise warn and return false (keep the recording).
+   */
+  _onSilentRecording(mode) {
+    if (this.adapter.name === 'netflix' && mode === 'tab' && this.settings.netflixCapture === 'auto') {
+      this.forceSystem = true;
+      this.toast('That recording was silent: Netflix is using protected playback that tab capture can\'t hear. '
+        + 'Click Record again and share your entire screen with "Share system audio" turned on.', 'error');
+      return true;
+    }
+    this.toast(mode === 'system'
+      ? 'The recording is silent. Make sure "Share system audio" was on (stop sharing in Chrome\'s bar, then Record again).'
+      : 'The recording is silent. Is the video muted or the volume at zero?', 'error');
+    return false;
   }
 
   /** Discard the current recording. */
@@ -690,10 +742,24 @@ MP.App = class App {
     const dot = (ok) => el('span', { className: `mp-dot ${ok ? 'mp-ok' : ok === null ? '' : 'mp-bad'}` });
     const m = this.media;
     const subs = m.status === 'ready' ? `${m.cues.length} lines` : m.status === 'loading' ? 'loading…' : m.status === 'error' ? 'no subtitles' : '—';
+    let audio;
+    if (this.captureMode() === 'system') {
+      const live = MP.capture.systemLive();
+      audio = el('span', {
+        title: live ? 'Recording from system audio (Netflix plays outside Chrome\'s audio pipeline here)'
+          : 'Netflix plays outside Chrome\'s audio pipeline here, so manapua records system audio. Record will ask you to share your screen.',
+      }, [
+        dot(live ? true : null),
+        live ? 'System audio on' : 'System audio (on Record)',
+        live ? el('button', { className: 'mp-link', text: 'stop', onclick: () => MP.capture.releaseSystem() }) : null,
+      ]);
+    } else {
+      audio = el('span', { title: this.armed ? 'Tab audio capture is on' : 'Click the manapua toolbar icon or press Alt+K to turn on audio capture' },
+        [dot(this.armed), this.armed ? 'Audio on' : 'Audio off (Alt+K)']);
+    }
     this.statusEl.replaceChildren(
       el('span', { title: this.ankiError || 'Connected to AnkiConnect' }, [dot(this.ankiOk), this.ankiOk === false ? 'Anki offline' : 'Anki']),
-      el('span', { title: this.armed ? 'Tab audio capture is on' : 'Click the manapua toolbar icon or press Alt+K to turn on audio capture' },
-        [dot(this.armed), this.armed ? 'Audio on' : 'Audio off (Alt+K)']),
+      audio,
       el('span', {}, [dot(m.status === 'ready' ? true : m.status === 'error' ? false : null), `Subs: ${subs}`]),
     );
   }
@@ -746,7 +812,15 @@ MP.App = class App {
           disabled: !this.sel,
           onclick: () => this.record(),
         }),
-        !this.armed ? el('span', { className: 'mp-hint', text: 'Audio capture is off: press Alt+K first.' }) : null,
+        this._audioHint(),
+        MP.capture.systemLive() ? el('button', {
+          text: '■ Stop screen sharing',
+          title: 'End the system-audio screen share. The next Netflix recording will ask to share again.',
+          onclick: () => {
+            MP.capture.releaseSystem();
+            this.toast('Screen sharing stopped.');
+          },
+        }) : null,
       ]));
       if (stale) children.push(el('div', { className: 'mp-warn', text: 'The selected lines changed since this recording. Re-record to match.' }));
       if (this.rec) {
@@ -763,6 +837,15 @@ MP.App = class App {
       this._renderAudioTools();
       this.rec.editor.draw();
     }
+  }
+
+  /** Hint next to the Record button about what recording will need, or null. */
+  _audioHint() {
+    if (this.captureMode() === 'system') {
+      return MP.capture.systemLive() ? null
+        : MP.el('span', { className: 'mp-hint', text: 'Will ask to share your screen (pick "Entire screen" + "Share system audio").' });
+    }
+    return this.armed ? null : MP.el('span', { className: 'mp-hint', text: 'Audio capture is off: press Alt+K first.' });
   }
 
   /** Editor toolbar (enabled state depends on the waveform selection). */
