@@ -160,7 +160,7 @@ MP.App = class App {
 
   /**
    * Audio-step shortcuts: Space plays/pauses, Ctrl+Z undoes, Ctrl+Shift+Z or Ctrl+Y redoes (Cmd on Mac),
-   * Delete/Backspace cuts the selected part.
+   * Delete/Backspace cuts the selected part, +/- zoom, 0 shows the whole clip.
    * Returns true if the key was handled.
    */
   _audioShortcut(e) {
@@ -187,6 +187,9 @@ MP.App = class App {
       ed.cutSelection();
       return true;
     }
+    if (!mod && !e.altKey && (e.key === '+' || e.key === '=')) { ed.zoomBy(0.5); return true; }
+    if (!mod && !e.altKey && (e.key === '-' || e.key === '_')) { ed.zoomBy(2); return true; }
+    if (!mod && !e.altKey && e.key === '0') { ed.zoomToFit(); return true; }
     return false;
   }
 
@@ -802,12 +805,20 @@ MP.App = class App {
       }
       const spans = cues.slice(s, e + 1).map((c) => ({ start: c.start - r.mediaStart, end: c.end - r.mediaStart }));
       this._dropRecording();
-      this.rec = { buffer, spans, selKey, canvas: MP.el('canvas', { className: 'mp-wave' }), editor: null };
+      const thumb = MP.el('div', { className: 'mp-wave-thumb' });
+      const track = MP.el('div', { className: 'mp-wave-track', title: 'Drag to scroll' }, [thumb]);
+      const zoomRow = MP.el('div', { className: 'mp-wave-zoom' }, [
+        this._btn('−', 'white', () => this.rec && this.rec.editor && this.rec.editor.zoomBy(2), { title: 'Zoom out (-)', className: 'mp-zoom-btn' }),
+        track,
+        this._btn('+', 'white', () => this.rec && this.rec.editor && this.rec.editor.zoomBy(0.5), { title: 'Zoom in (+)', className: 'mp-zoom-btn' }),
+      ]);
+      this.rec = { buffer, spans, selKey, canvas: MP.el('canvas', { className: 'mp-wave' }), zoomRow, scrollbar: { track, thumb }, editor: null };
       this.recording = null;
       this._render();
       this.rec.editor = new MP.AudioEditor({
         buffer,
         canvas: this.rec.canvas,
+        scrollbar: this.rec.scrollbar,
         subtitleSpans: spans,
         onChange: () => this._renderAudioTools(),
         onPlayState: () => this._renderAudioTools(),
@@ -1093,10 +1104,10 @@ MP.App = class App {
       }
     } else {
       const stale = this.rec.selKey !== this._selKey();
-      parts.push(this.rec.canvas);
+      parts.push(this.rec.canvas, this.rec.zoomRow);
       this.audioToolsEl = el('div', { className: 'mp-tools' });
       parts.push(this.audioToolsEl);
-      parts.push(el('div', { className: 'mp-hint', text: 'Click the waveform to move the playhead. Drag across it to select a part. Space plays and pauses.' }));
+      parts.push(el('div', { className: 'mp-hint', text: 'Click the waveform to move the playhead. Drag across it to select a part. Space plays and pauses. Ctrl+scroll (or pinch) zooms; scroll moves along.' }));
       if (stale) parts.push(el('div', { className: 'mp-banner mp-banner-yellow', text: 'Your sentence changed since this recording. Record it again.' }));
     }
     return parts;

@@ -27,6 +27,7 @@ A Chrome extension for sentence mining Japanese from **Netflix** and **YouTube**
    - Drag across the waveform to select a part, then **✂ Cut** it (or press **Delete**/**Backspace**) or **Keep only** that part.
    - **Trim to sentence** cuts the padding down to the subtitle timing.
    - **Ctrl+Z** undoes and **Ctrl+Shift+Z** (or Ctrl+Y) redoes.
+   - Zoom with **Ctrl+scroll** (or a trackpad pinch) over the waveform, the **−/+** buttons, or the **+**/**-** keys, and press **0** to see the whole clip. Zooming centres on the playhead. When zoomed in, scroll or drag the bar under the waveform to move along it. Playback scrolls the view to follow the playhead.
    - **Skip audio** saves the card with just the sentence and leaves the audio field as Yomitan made it.
 6. **Check your card.** Every field is shown with its new value, and the sentence is still editable. Click **Save card**, then **Keep watching ▶**.
 

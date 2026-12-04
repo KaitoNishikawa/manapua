@@ -4,6 +4,7 @@
 
 const MP_FADE = 0.005; // seconds of fade at every edit boundary, to avoid clicks
 const MP_MIN_SEG = 0.01;
+const MP_MIN_VIEW = 0.08; // deepest zoom: 80 ms across the whole waveform
 
 /** Mix an AudioBuffer down to a mono Float32Array. */
 MP.mixToMono = function mixToMono(buffer) {
@@ -46,12 +47,13 @@ MP.AudioEditor = class AudioEditor {
    * buffer: decoded recording. canvas: where to draw. subtitleSpans: [{start, end}] in recording time,
    * shown as guide bands. onChange: called after edits.
    */
-  constructor({ buffer, canvas, subtitleSpans = [], onChange = () => {}, onPlayState = () => {} }) {
+  constructor({ buffer, canvas, scrollbar = null, subtitleSpans = [], onChange = () => {}, onPlayState = () => {} }) {
     this.onPlayState = onPlayState;
     this.buffer = buffer;
     this.mono = MP.mixToMono(buffer);
     this.dur = buffer.duration;
     this.canvas = canvas;
+    this.scrollbar = scrollbar; // { track, thumb } elements, or null
     this.spans = subtitleSpans;
     this.onChange = onChange;
     this.removed = [];
@@ -62,15 +64,112 @@ MP.AudioEditor = class AudioEditor {
     this.playhead = null;
     this.sources = [];
     this.timeline = [];
+    this.viewStart = 0; // visible window (zoom), in recording time
+    this.viewLen = this.dur;
+    let max = 0.01;
+    for (let i = 0; i < this.mono.length; i++) max = Math.max(max, Math.abs(this.mono[i]));
+    this._peakMax = max; // whole-clip peak, so zooming doesn't change the waveform's height
     this._peaksKey = '';
     this._bindPointer();
+    this._bindWheel();
+    this._bindScrollbar();
     this.draw();
   }
 
   /** Recording time (seconds) at a canvas-relative x in CSS pixels. */
   _timeAtX(x) {
     const w = this.canvas.clientWidth || 1;
-    return Math.max(0, Math.min(this.dur, (x / w) * this.dur));
+    return Math.max(0, Math.min(this.dur, this.viewStart + (x / w) * this.viewLen));
+  }
+
+  /** Seconds per CSS pixel at the current zoom. */
+  _secPerPx() {
+    return this.viewLen / (this.canvas.clientWidth || 1);
+  }
+
+  /** True when zoomed in (not the whole clip visible). */
+  get zoomed() {
+    return this.viewLen < this.dur - 1e-6;
+  }
+
+  /** Set the visible window, clamped to the clip and to the zoom limits, and redraw. */
+  _setView(start, len, redraw = true) {
+    const minLen = Math.min(this.dur, MP_MIN_VIEW);
+    len = Math.max(minLen, Math.min(this.dur, len));
+    start = Math.max(0, Math.min(this.dur - len, start));
+    this.viewStart = start;
+    this.viewLen = len;
+    if (redraw) this.draw();
+  }
+
+  /** Zoom by a factor (<1 = in) keeping recording time t at the same screen position. */
+  zoomAt(t, factor) {
+    const len = this.viewLen * factor;
+    this._setView(t - (t - this.viewStart) * (len / this.viewLen), len);
+  }
+
+  /**
+   * Zoom by a factor on the playhead (the moving line while playing, the grey paused line otherwise). The
+   * playhead keeps its screen position if it's visible; if it's off-screen, the view centres on it.
+   */
+  zoomBy(factor) {
+    const anchor = this.playhead !== null ? this.playhead : this.cursor;
+    if (anchor >= this.viewStart && anchor <= this.viewStart + this.viewLen) {
+      this.zoomAt(anchor, factor);
+    } else {
+      const len = this.viewLen * factor;
+      this._setView(anchor - len / 2, len);
+    }
+  }
+
+  /** Show the whole clip. */
+  zoomToFit() {
+    this._setView(0, this.dur);
+  }
+
+  /** Move the visible window by dt seconds. */
+  pan(dt) {
+    if (this.zoomed) this._setView(this.viewStart + dt, this.viewLen);
+  }
+
+  /** Ctrl/Cmd+wheel (and trackpad pinch) zooms on the playhead; plain wheel scrolls when zoomed. */
+  _bindWheel() {
+    this.canvas.addEventListener('wheel', (e) => {
+      if (e.ctrlKey || e.metaKey) {
+        e.preventDefault();
+        this.zoomBy(Math.exp(e.deltaY * 0.0025));
+      } else if (this.zoomed) {
+        e.preventDefault();
+        const d = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+        this.pan(d * this._secPerPx());
+      }
+    }, { passive: false });
+  }
+
+  /** Scrollbar under the waveform: drag the thumb to scroll, click the track to jump there. */
+  _bindScrollbar() {
+    if (!this.scrollbar) return;
+    const { track, thumb } = this.scrollbar;
+    let drag = null;
+    thumb.addEventListener('pointerdown', (e) => {
+      e.stopPropagation();
+      thumb.setPointerCapture(e.pointerId);
+      drag = { x: e.clientX, start: this.viewStart };
+    });
+    thumb.addEventListener('pointermove', (e) => {
+      if (!drag) return;
+      const dt = ((e.clientX - drag.x) / (track.clientWidth || 1)) * this.dur;
+      this._setView(drag.start + dt, this.viewLen);
+    });
+    const end = () => { drag = null; };
+    thumb.addEventListener('pointerup', end);
+    thumb.addEventListener('pointercancel', end);
+    track.addEventListener('pointerdown', (e) => {
+      if (e.target !== track) return;
+      const r = track.getBoundingClientRect();
+      const t = ((e.clientX - r.left) / (r.width || 1)) * this.dur;
+      this._setView(t - this.viewLen / 2, this.viewLen);
+    });
   }
 
   /** Wire up drag-to-select and click-to-play on the canvas. */
@@ -92,11 +191,16 @@ MP.AudioEditor = class AudioEditor {
       const x = e.clientX - r.left;
       if (!dragging && Math.abs(x - downX) > 3) dragging = true;
       if (dragging) {
+        // Dragging past the edge while zoomed scrolls the view along.
+        if (this.zoomed && (x < 0 || x > r.width)) {
+          const over = x < 0 ? x : x - r.width;
+          this.pan(over * this._secPerPx() * 0.5);
+        }
         const t = this._timeAtX(x);
         let [a, b] = [Math.min(downT, t), Math.max(downT, t)];
         // Snap to the clip's start/end when within a few pixels, so "cut everything before/after here"
         // really reaches the edge.
-        const snap = (8 / (c.clientWidth || 400)) * this.dur;
+        const snap = 8 * this._secPerPx();
         if (a < snap) a = 0;
         if (this.dur - b < snap) b = this.dur;
         this.sel = [a, b];
@@ -265,35 +369,49 @@ MP.AudioEditor = class AudioEditor {
     }
     const seg = this.timeline.find((s) => now >= s.when && now < s.when + (s.b - s.a));
     this.playhead = seg ? seg.a + (now - seg.when) : null;
+    // When zoomed, page the view along so the playhead stays visible.
+    if (this.zoomed && this.playhead !== null
+      && (this.playhead > this.viewStart + this.viewLen * 0.95 || this.playhead < this.viewStart)) {
+      this._setView(this.playhead - this.viewLen * 0.05, this.viewLen, false);
+    }
     this.draw();
     this._raf = requestAnimationFrame(() => this._tick());
   }
 
-  /** Min/max peaks per pixel column, cached per canvas width. */
+  /** Min/max peaks per pixel column for the visible window, cached per width and view. */
   _peaks(width) {
-    const key = String(width);
+    const key = `${width}|${this.viewStart}|${this.viewLen}`;
     if (this._peaksKey === key) return this._peaksCache;
-    const per = this.mono.length / width;
+    const sr = this.buffer.sampleRate;
+    const per = (this.viewLen * sr) / width;
+    const first = this.viewStart * sr;
+    const n = this.mono.length;
     const peaks = new Float32Array(width * 2);
     for (let x = 0; x < width; x++) {
-      let lo = 0;
-      let hi = 0;
-      const s = Math.floor(x * per);
-      const e = Math.min(this.mono.length, Math.floor((x + 1) * per));
-      for (let i = s; i < e; i++) {
+      const s = Math.min(n - 1, Math.floor(first + x * per));
+      const e = Math.min(n, Math.max(s + 1, Math.floor(first + (x + 1) * per)));
+      let lo = this.mono[s];
+      let hi = this.mono[s];
+      for (let i = s + 1; i < e; i++) {
         const v = this.mono[i];
         if (v < lo) lo = v;
         if (v > hi) hi = v;
       }
-      peaks[x * 2] = lo;
-      peaks[x * 2 + 1] = hi;
+      peaks[x * 2] = Math.min(0, lo) / this._peakMax; // visual normalisation only
+      peaks[x * 2 + 1] = Math.max(0, hi) / this._peakMax;
     }
-    let max = 0.01;
-    for (const v of peaks) max = Math.max(max, Math.abs(v));
-    for (let i = 0; i < peaks.length; i++) peaks[i] /= max; // visual normalisation only
     this._peaksKey = key;
     this._peaksCache = peaks;
     return peaks;
+  }
+
+  /** Position the scrollbar thumb for the current view; hidden look when not zoomed. */
+  _drawScrollbar() {
+    if (!this.scrollbar) return;
+    const { track, thumb } = this.scrollbar;
+    track.classList.toggle('mp-zoomed', this.zoomed);
+    thumb.style.left = `${(this.viewStart / this.dur) * 100}%`;
+    thumb.style.width = `${Math.max(2, (this.viewLen / this.dur) * 100)}%`;
   }
 
   /** Draw waveform, subtitle guides, cut regions, selection and playhead. */
@@ -306,7 +424,8 @@ MP.AudioEditor = class AudioEditor {
     const H = Math.round(cssH * dpr);
     if (c.width !== W || c.height !== H) { c.width = W; c.height = H; }
     const g = c.getContext('2d');
-    const xOf = (t) => (t / this.dur) * W;
+    const xOf = (t) => ((t - this.viewStart) / this.viewLen) * W;
+    this._drawScrollbar();
     g.clearRect(0, 0, W, H);
     g.fillStyle = '#f7f7f7';
     g.fillRect(0, 0, W, H);
@@ -318,7 +437,7 @@ MP.AudioEditor = class AudioEditor {
     const mid = H / 2;
     const isRemoved = (t) => this.removed.some(([a, b]) => t >= a && t <= b);
     for (let x = 0; x < W; x++) {
-      const t = (x / W) * this.dur;
+      const t = this.viewStart + (x / W) * this.viewLen;
       g.fillStyle = isRemoved(t) ? '#d5d5d5' : '#1cb0f6';
       const lo = peaks[x * 2];
       const hi = peaks[x * 2 + 1];
@@ -326,16 +445,19 @@ MP.AudioEditor = class AudioEditor {
     }
 
     for (const [a, b] of this.removed) {
+      const xa = Math.max(xOf(a), -H); // clamp to the visible area (zoomed views can push these far off-canvas)
+      const xb = Math.min(xOf(b), W + H);
+      if (xb <= 0 || xa >= W) continue;
       g.fillStyle = 'rgba(255, 255, 255, 0.55)';
-      g.fillRect(xOf(a), 0, xOf(b) - xOf(a), H);
+      g.fillRect(xa, 0, xb - xa, H);
       g.save();
       g.beginPath();
-      g.rect(xOf(a), 0, xOf(b) - xOf(a), H);
+      g.rect(xa, 0, xb - xa, H);
       g.clip();
       g.strokeStyle = 'rgba(255, 75, 75, 0.45)';
       g.lineWidth = dpr;
       g.beginPath();
-      for (let x = xOf(a) - H; x < xOf(b); x += 8 * dpr) {
+      for (let x = xa - H; x < xb; x += 8 * dpr) {
         g.moveTo(x, H);
         g.lineTo(x + H, 0);
       }
