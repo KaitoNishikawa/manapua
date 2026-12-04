@@ -102,6 +102,12 @@ MP.anki.Watcher = class Watcher {
   /** Begin polling. */
   start() { this._schedule(500); }
 
+  /** Forget the baseline: only notes added after the next poll count as new. Polls right away. */
+  reset() {
+    this.baseline = null;
+    this._schedule(0);
+  }
+
   /** Schedule the next poll. */
   _schedule(ms) {
     clearTimeout(this.timer);

@@ -1,4 +1,4 @@
-/* manapua bootstrap: load settings, start the UI, media polling and the Anki watcher. */
+/* manapua bootstrap: load settings, start the UI and media polling. */
 /* global MP, chrome, manapuaLoadSettings, manapuaSaveSettings */
 'use strict';
 
@@ -23,20 +23,12 @@ async function manapuaMain() {
     if (area === 'sync') app.onSettingsChanged(await manapuaLoadSettings());
   });
 
-  /** Poll the player for title changes every 1.5 s. */
+  /** Poll the player for title/track/DRM changes every 1.5 s. */
   const pollMedia = async () => {
     try { await app.pollMedia(); } catch (e) { /* retry next tick */ }
     setTimeout(pollMedia, 1500);
   };
   pollMedia();
-
-  const watcher = new MP.anki.Watcher({
-    getSettings: () => app.settings,
-    shouldPoll: () => !document.hidden && adapter.isWatchPage(),
-    onNewNote: (id) => app.onNewNote(id),
-    onStatus: (ok, err) => app.setAnkiStatus(ok, err),
-  });
-  watcher.start();
 }
 
 manapuaMain();

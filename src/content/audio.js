@@ -46,7 +46,8 @@ MP.AudioEditor = class AudioEditor {
    * buffer: decoded recording. canvas: where to draw. subtitleSpans: [{start, end}] in recording time,
    * shown as guide bands. onChange: called after edits.
    */
-  constructor({ buffer, canvas, subtitleSpans = [], onChange = () => {} }) {
+  constructor({ buffer, canvas, subtitleSpans = [], onChange = () => {}, onPlayState = () => {} }) {
+    this.onPlayState = onPlayState;
     this.buffer = buffer;
     this.mono = MP.mixToMono(buffer);
     this.dur = buffer.duration;
@@ -206,16 +207,24 @@ MP.AudioEditor = class AudioEditor {
     }
     this._endAt = when;
     this._tick();
+    if (this.sources.length) this.onPlayState(true);
+  }
+
+  /** True while the clip is playing. */
+  get playing() {
+    return this.sources.length > 0;
   }
 
   /** Stop playback. */
   stop() {
+    const wasPlaying = this.sources.length > 0;
     for (const s of this.sources) { try { s.stop(); } catch (e) { /* not started */ } }
     this.sources = [];
     this.timeline = [];
     if (this._raf) cancelAnimationFrame(this._raf);
     this._raf = null;
     if (this.playhead !== null) { this.playhead = null; this.draw(); }
+    if (wasPlaying) this.onPlayState(false);
   }
 
   /** Animate the playhead during playback. */
@@ -267,10 +276,10 @@ MP.AudioEditor = class AudioEditor {
     const g = c.getContext('2d');
     const xOf = (t) => (t / this.dur) * W;
     g.clearRect(0, 0, W, H);
-    g.fillStyle = '#15171c';
+    g.fillStyle = '#f7f7f7';
     g.fillRect(0, 0, W, H);
 
-    g.fillStyle = 'rgba(255, 196, 0, 0.13)';
+    g.fillStyle = 'rgba(255, 200, 0, 0.16)';
     for (const s of this.spans) g.fillRect(xOf(s.start), 0, Math.max(1, xOf(s.end) - xOf(s.start)), H);
 
     const peaks = this._peaks(W);
@@ -278,20 +287,20 @@ MP.AudioEditor = class AudioEditor {
     const isRemoved = (t) => this.removed.some(([a, b]) => t >= a && t <= b);
     for (let x = 0; x < W; x++) {
       const t = (x / W) * this.dur;
-      g.fillStyle = isRemoved(t) ? '#3a3d45' : '#6fb7ff';
+      g.fillStyle = isRemoved(t) ? '#d5d5d5' : '#1cb0f6';
       const lo = peaks[x * 2];
       const hi = peaks[x * 2 + 1];
       g.fillRect(x, mid - hi * mid * 0.92, 1, Math.max(1, (hi - lo) * mid * 0.92));
     }
 
     for (const [a, b] of this.removed) {
-      g.fillStyle = 'rgba(0, 0, 0, 0.45)';
+      g.fillStyle = 'rgba(255, 255, 255, 0.55)';
       g.fillRect(xOf(a), 0, xOf(b) - xOf(a), H);
       g.save();
       g.beginPath();
       g.rect(xOf(a), 0, xOf(b) - xOf(a), H);
       g.clip();
-      g.strokeStyle = 'rgba(255, 90, 90, 0.55)';
+      g.strokeStyle = 'rgba(255, 75, 75, 0.45)';
       g.lineWidth = dpr;
       g.beginPath();
       for (let x = xOf(a) - H; x < xOf(b); x += 8 * dpr) {
@@ -303,15 +312,15 @@ MP.AudioEditor = class AudioEditor {
     }
 
     if (this.sel) {
-      g.fillStyle = 'rgba(120, 180, 255, 0.28)';
+      g.fillStyle = 'rgba(28, 176, 246, 0.16)';
       g.fillRect(xOf(this.sel[0]), 0, xOf(this.sel[1]) - xOf(this.sel[0]), H);
-      g.strokeStyle = '#9cc8ff';
-      g.lineWidth = dpr;
-      g.strokeRect(xOf(this.sel[0]) + 0.5, 0.5, xOf(this.sel[1]) - xOf(this.sel[0]) - 1, H - 1);
+      g.strokeStyle = '#1899d6';
+      g.lineWidth = 2 * dpr;
+      g.strokeRect(xOf(this.sel[0]) + dpr, dpr, xOf(this.sel[1]) - xOf(this.sel[0]) - 2 * dpr, H - 2 * dpr);
     }
 
     if (this.playhead !== null) {
-      g.fillStyle = '#ffffff';
+      g.fillStyle = '#4b4b4b';
       g.fillRect(xOf(this.playhead), 0, Math.max(1, dpr), H);
     }
   }

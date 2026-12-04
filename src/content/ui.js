@@ -1,9 +1,13 @@
-/* manapua UI: subtitle overlay (Yomitan-scannable), transcript sidebar, sentence selection,
- * recording + audio editor, card target, preview, and apply-to-Anki. */
+/* manapua UI: subtitle overlay (Yomitan-scannable), the on-video "Mine" button, and the 3-step mining popup:
+ *   1. select the sentence (iOS-style handles) -> isolate it and make the card with Yomitan
+ *   2. record and edit the audio
+ *   3. preview the card fields and save */
 /* global MP, CSS, Highlight */
 'use strict';
 
-const MP_HOVER_TTL = 120000; // a shift-hovered line counts as "the word's line" for 2 minutes
+const MP_HOVER_TTL = 120000; // a Shift-hovered overlay line counts as "the word's line" for 2 minutes
+const MP_FAB_IDLE = 3000; // the Mine button hides this long after the cursor stops moving
+const MP_PROGRESS = { select: 0.12, card: 0.33, audio: 0.66, preview: 0.9, done: 1 };
 
 /** Remove dangerous markup from Anki field HTML and return a DocumentFragment for preview. */
 MP.sanitizeHtml = function sanitizeHtml(html) {
@@ -24,99 +28,120 @@ MP.sanitizeHtml = function sanitizeHtml(html) {
   return frag;
 };
 
+/** Compare two transcript positions {i, o}: negative if a is before b. */
+function mpCmp(a, b) {
+  return a.i - b.i || a.o - b.o;
+}
+
 MP.App = class App {
   /** Build the UI for a site adapter with the given settings. */
   constructor(adapter, settings) {
     this.adapter = adapter;
     this.settings = settings;
     this.media = { key: null, title: '', tracks: [], trackId: null, cues: [], status: 'idle', error: '' };
-    this.panelOpen = false;
-    this.sel = null;
+    this.open = false;
+    this.step = 'select';
+    this.sel = null; // { s, so, e, eo }: start cue/offset, end cue/offset (end exclusive)
     this.hover = null;
+    this.note = null;
     this.rec = null;
     this.recording = null;
-    this.note = null;
+    this.preview = null;
+    this.saved = null;
+    this.busy = '';
+    this.dialog = null;
     this.armed = false;
     this.drm = null; // Netflix DRM in use, from the page script ({ keySystem, robustness, hardware })
     this.forceSystem = false; // set after a silent Netflix tab recording
-    MP.capture.onChange = () => { this._renderStatus(); this._renderAudio(); };
     this.ankiOk = null;
     this.ankiError = '';
-    this.preview = null;
-    this.busy = '';
-    this.discardArmed = false;
-    this.activeIdx = [];
-    this.lastUserScroll = 0;
     this.rows = [];
+    this.lastMove = 0;
+    this.drag = null;
+
+    MP.capture.onChange = () => { if (this.open) this._render(); };
+    MP.capture.getVideo = () => this.adapter.getVideo();
+    this.watcher = new MP.anki.Watcher({
+      getSettings: () => this.settings,
+      shouldPoll: () => !document.hidden && this.open && this.step === 'card',
+      onNewNote: (id) => this.onNewNote(id),
+      onStatus: (ok, err) => this.setAnkiStatus(ok, err),
+    });
+    this.watcher.start();
+
     this._buildDom();
     this._bindGlobal();
     this._tick = this._tick.bind(this);
     requestAnimationFrame(this._tick);
   }
 
-  // ------------------------------------------------------------ DOM skeleton
+  // ============================================================ DOM skeleton
 
-  /** Create the static DOM: root, overlay, panel sections, preview layer, toast. */
+  /** Create the static DOM: overlay, Mine button, popup shell, transcript with selection handles, toast. */
   _buildDom() {
     const el = MP.el;
     this.overlay = el('div', { id: 'mp-overlay' });
-    this.trackSelect = el('select', { className: 'mp-track', title: 'Subtitle track', onchange: () => this._onTrackChange() });
-    this.overlayToggle = el('input', { type: 'checkbox', onchange: () => this._setOverlay(this.overlayToggle.checked) });
-    this.statusEl = el('div', { className: 'mp-status' });
-    this.transcript = el('div', { className: 'mp-transcript' });
-    this.sentenceSec = el('section', { className: 'mp-sec' });
-    this.audioSec = el('section', { className: 'mp-sec' });
-    this.cardSec = el('section', { className: 'mp-sec' });
-    this.drawer = el('div', { className: 'mp-drawer' }, [this.sentenceSec, this.audioSec, this.cardSec]);
-    this.previewEl = el('div', { className: 'mp-preview', hidden: true });
-    this.toastEl = el('div', { className: 'mp-toast', hidden: true });
-
-    this.panel = el('div', { id: 'mp-panel', hidden: true }, [
-      el('div', { className: 'mp-header' }, [
-        el('span', { className: 'mp-logo', text: 'manapua' }),
-        this.trackSelect,
-        el('label', { className: 'mp-check', title: 'Show manapua subtitles over the video (Shift+hover them for Yomitan)' },
-          [this.overlayToggle, 'Overlay']),
-        el('button', { className: 'mp-icon', title: 'Settings', text: '⚙', onclick: () => MP.bg('open-options').catch(() => {}) }),
-        el('button', { className: 'mp-icon', title: 'Close (Esc)', text: '×', onclick: () => this.closePanel() }),
-      ]),
-      this.statusEl,
-      this.transcript,
-      this.drawer,
-      this.previewEl,
+    this.fab = el('button', { id: 'mp-fab', title: 'Mine this sentence (Alt+K)', onclick: () => this.openModal() }, [
+      el('span', { className: 'mp-fab-plus', text: '+' }), 'Mine',
     ]);
 
-    this.root = el('div', { id: 'mp-root' }, [this.overlay, this.panel, this.toastEl]);
+    this.progressFill = el('div', { className: 'mp-progress-fill' });
+    this.body = el('div', { className: 'mp-body' });
+    this.footer = el('div', { className: 'mp-footer' });
+    this.dialogEl = el('div', { className: 'mp-dialog-wrap', hidden: true });
+    this.modal = el('div', { className: 'mp-modal' }, [
+      el('div', { className: 'mp-top' }, [
+        el('button', { className: 'mp-icon-btn', title: 'Close (Esc)', text: '✕', onclick: () => this.requestClose() }),
+        el('div', { className: 'mp-progress' }, [this.progressFill]),
+        el('button', { className: 'mp-icon-btn', title: 'Settings', text: '⚙', onclick: () => MP.bg('open-options').catch(() => {}) }),
+      ]),
+      this.body,
+      this.footer,
+      this.dialogEl,
+    ]);
+    this.backdrop = el('div', { id: 'mp-backdrop', hidden: true }, [this.modal]);
+
+    // Transcript for step 1, kept across renders so its scroll position survives.
+    this.lines = el('div', { className: 'mp-lines' });
+    this.hStart = this._makeHandle('start');
+    this.hEnd = this._makeHandle('end');
+    this.transcript = el('div', { className: 'mp-transcript' }, [this.lines, this.hStart, this.hEnd]);
+    // Block native text selection here (the handles are the selection). Done with selectstart rather than
+    // CSS user-select:none, so caret hit-testing (ours and Yomitan's) still works on this text.
+    this.transcript.addEventListener('selectstart', (e) => e.preventDefault());
+    this.lines.addEventListener('click', (e) => {
+      const row = e.target.closest('.mp-row');
+      if (!row || (this._justDragged && Date.now() - this._justDragged < 300)) return;
+      this._selectCue(+row.dataset.cue);
+    });
+
+    this.toastEl = el('div', { className: 'mp-toast', hidden: true });
+    this.root = el('div', { id: 'mp-root' }, [this.overlay, this.fab, this.backdrop, this.toastEl]);
     document.body.append(this.root);
-    this._renderAll();
+    this._updateNativeSubs();
   }
 
-  /** Global listeners: event isolation from the player, selection capture, fullscreen, hover tracking. */
+  /** Global listeners: event isolation from the player, cursor tracking, fullscreen, overlay hover. */
   _bindGlobal() {
     // Keep keys/clicks inside manapua from reaching Netflix/YouTube's shortcuts and play/pause handlers.
     for (const type of ['keydown', 'keyup', 'keypress', 'click', 'dblclick', 'mouseup', 'pointerup', 'wheel']) {
-      this.root.addEventListener(type, (e) => {
-        if (type === 'keydown' && e.key === 'Escape') this._onEscape();
-        e.stopPropagation();
-      });
+      this.root.addEventListener(type, (e) => e.stopPropagation());
     }
-    document.addEventListener('mouseup', () => setTimeout(() => this._captureSelection(), 0), true);
+    // While the popup is open, keep the player's keyboard shortcuts (space, arrows, f…) from firing.
+    // Modifier keys pass through so Yomitan's Shift scanning keeps working.
+    document.addEventListener('keydown', (e) => {
+      if (!this.open) return;
+      if (e.key === 'Escape') { e.stopPropagation(); this._onEscape(); return; }
+      if (['Shift', 'Control', 'Alt', 'Meta'].includes(e.key) || this.root.contains(e.target)) return;
+      e.stopPropagation();
+    }, true);
+    document.addEventListener('mousemove', () => { this.lastMove = Date.now(); }, { passive: true, capture: true });
     document.addEventListener('fullscreenchange', () => this._reparent());
-
-    const markHover = (e) => {
+    window.addEventListener('resize', () => { if (this.open && this.step === 'select') this._renderSelection(); });
+    this.overlay.addEventListener('mousemove', (e) => {
       if (!e.shiftKey) return;
       const host = e.target.closest && e.target.closest('[data-cue]');
       if (host) this.hover = { i: +host.dataset.cue, at: Date.now() };
-    };
-    this.overlay.addEventListener('mousemove', markHover);
-    this.transcript.addEventListener('mousemove', markHover);
-    this.transcript.addEventListener('wheel', () => { this.lastUserScroll = Date.now(); }, { passive: true });
-
-    this.transcript.addEventListener('click', (e) => {
-      const ts = e.target.closest('.mp-ts');
-      if (!ts) return;
-      const cue = this.media.cues[+ts.parentElement.dataset.cue];
-      if (cue) this.adapter.seek(cue.start).catch((err) => this.toast(err.message, 'error'));
     });
   }
 
@@ -127,44 +152,77 @@ MP.App = class App {
     if (this.root.parentElement !== host) host.append(this.root);
   }
 
-  /** Escape closes the preview, or the panel. */
+  /** Escape closes the dialog, or asks to close the popup. */
   _onEscape() {
-    if (this.preview) this._closePreview();
-    else this.closePanel();
+    if (this.dialog) { this.dialog = null; this._renderDialog(); } else this.requestClose();
   }
 
-  // ------------------------------------------------------------ Panel open/close
+  // ============================================================ Open / close
 
-  /** Show the panel; selects the current line if nothing is selected. */
-  openPanel() {
-    this.panelOpen = true;
-    this.root.classList.add('mp-open');
-    this.panel.hidden = false;
-    if (!this.sel && this.media.cues.length) {
-      const i = this._defaultCueIndex();
-      if (i >= 0) this._selectCue(i, true);
+  /** Open the popup at step 1 with the current line selected, pausing the video. */
+  openModal() {
+    if (this.open) return;
+    this.open = true;
+    this.backdrop.hidden = false;
+    this.root.classList.add('mp-is-open');
+    this.adapter.pause().catch(() => {});
+    this._resetFlow();
+    this._selectDefault();
+    this.step = 'select';
+    this._render();
+    requestAnimationFrame(() => this._scrollToSel());
+    if (this.captureMode() === 'tab') this.refreshCaptureStatus();
+  }
+
+  /** Close, asking first if a card was created but not finished. */
+  requestClose() {
+    if (this.note && this.step !== 'done') {
+      this.dialog = 'close';
+      this._renderDialog();
+    } else {
+      this.closeModal();
     }
-    this.refreshCaptureStatus();
-    this._renderAll();
-    this._scrollToRow(this.sel ? this.sel.s : this._defaultCueIndex(), 'center');
   }
 
-  /** Hide the panel (state is kept). */
-  closePanel() {
-    this.panelOpen = false;
-    this.root.classList.remove('mp-open');
-    this.panel.hidden = true;
+  /** Close the popup (the flow restarts next time it opens). */
+  closeModal() {
+    this.open = false;
+    this.backdrop.hidden = true;
+    this.root.classList.remove('mp-is-open');
+    this.dialog = null;
+    this._renderDialog();
     if (this.rec && this.rec.editor) this.rec.editor.stop();
+    if (this.preview && this.preview.stop) this.preview.stop();
+    if (window.CSS && CSS.highlights) CSS.highlights.delete('manapua-sel');
     if (document.activeElement && this.root.contains(document.activeElement)) document.activeElement.blur();
   }
 
-  /** Toolbar icon / Alt+K: opens the panel; a second press closes it once capture is on. */
+  /** Close and resume the video. */
+  keepWatching() {
+    this.closeModal();
+    this.adapter.play().catch(() => {});
+  }
+
+  /** Clear everything about the current card attempt. */
+  _resetFlow() {
+    this.note = null;
+    this._dropRecording();
+    if (this.preview && this.preview.stop) this.preview.stop();
+    this.preview = null;
+    this.saved = null;
+    this.dialog = null;
+    this.busy = '';
+    this.sel = null;
+  }
+
+  /** Toolbar icon / Alt+K: opens the popup; pressing again closes it (unless it just turned on tab capture). */
   onActionClicked({ armed, wasArmed, armError }) {
-    this.armed = armed;
+    if (armed) this.armed = true;
     if (armError) this.toast(`Couldn't start audio capture: ${armError}`, 'error');
-    if (!this.panelOpen) this.openPanel();
-    else if (wasArmed) this.closePanel();
-    this._renderStatus();
+    const justArmed = armed && !wasArmed;
+    if (!this.open) this.openModal();
+    else if (!justArmed) this.requestClose();
+    else this._render();
   }
 
   /** Ask the service worker whether this tab's audio is being captured. */
@@ -174,12 +232,12 @@ MP.App = class App {
     } catch (e) {
       this.armed = false;
     }
-    this._renderStatus();
+    if (this.open) this._render();
   }
 
-  // ------------------------------------------------------------ Media / tracks
+  // ============================================================ Media / tracks
 
-  /** Called periodically: detect a new title/episode and load its subtitles. */
+  /** Called periodically: detect a new title/episode, DRM mode, and load subtitles. */
   async pollMedia() {
     if (!this.adapter.isWatchPage()) {
       if (this.media.key) this._resetMedia(null);
@@ -194,14 +252,13 @@ MP.App = class App {
     if (!info || !info.ready) return;
     if (info.drm && JSON.stringify(info.drm) !== JSON.stringify(this.drm)) {
       this.drm = info.drm;
-      this._renderStatus();
-      this._renderAudio();
+      if (this.open) this._render();
     }
     if (info.mediaKey !== this.media.key) {
       this._resetMedia(info);
     } else if (JSON.stringify(info.tracks.map((t) => t.id)) !== JSON.stringify(this.media.tracks.map((t) => t.id))) {
       this.media.tracks = info.tracks;
-      this._renderTrackSelect();
+      if (this.open && this.step === 'select') this._renderFooter();
     }
     // Auto-pick a track until one has been chosen (the track list can arrive after the title does).
     if (this.media.trackId || !info.tracks.length) return;
@@ -214,12 +271,11 @@ MP.App = class App {
     const imageOnly = info.tracks.some((t) => t.language.startsWith(lang) && t.isImageBased);
     const error = imageOnly
       ? `This title's ${lang} subtitles are images, which can't be read as text.`
-      : `No "${lang}" subtitles found. Pick a track above.`;
+      : `No "${lang}" subtitles found. Pick a track below.`;
     if (this.media.error !== error) {
       this.media.status = 'error';
       this.media.error = error;
-      this._renderedCues = null;
-      this._renderAll();
+      if (this.open) this._render();
     }
   }
 
@@ -234,10 +290,10 @@ MP.App = class App {
       status: info ? 'loading' : 'idle',
       error: '',
     };
-    this.sel = null;
     this.hover = null;
-    this._dropRecording();
-    this._renderAll();
+    if (this.open) this.closeModal();
+    this._resetFlow();
+    this._updateNativeSubs();
   }
 
   /** Choose the default track: configured language, preferring (non-)CC per settings and human-made over auto. */
@@ -257,36 +313,26 @@ MP.App = class App {
     this.media.trackId = id;
     this.media.status = 'loading';
     this.media.error = '';
-    this._renderAll();
+    if (this.open) this._render();
     try {
       const cues = await this.adapter.loadTrack(track);
       if (this.media.key !== key) return;
       this.media.cues = cues;
       this.media.status = cues.length ? 'ready' : 'error';
-      this.media.error = cues.length ? '' : 'That track has no text cues.';
+      this.media.error = cues.length ? '' : 'That track has no text lines.';
     } catch (e) {
       if (this.media.key !== key) return;
       this.media.status = 'error';
       this.media.error = e.message;
     }
-    this.sel = null;
-    this._dropRecording();
-    this._renderAll();
-    if (this.panelOpen) this.openPanel();
-  }
-
-  /** Track dropdown changed. */
-  _onTrackChange() {
-    const id = this.trackSelect.value;
-    if (id) this.loadTrack(id);
-  }
-
-  /** Turn the overlay on/off and persist it. */
-  _setOverlay(on) {
-    this.settings.overlayEnabled = on;
-    MP.saveSetting({ overlayEnabled: on });
-    this._lastOverlayKey = null;
     this._updateNativeSubs();
+    if (this.open) {
+      this._resetFlow();
+      this.step = 'select';
+      this._selectDefault();
+      this._render();
+      requestAnimationFrame(() => this._scrollToSel());
+    }
   }
 
   /** Hide Netflix/YouTube's own subtitles while our overlay is showing. */
@@ -295,152 +341,76 @@ MP.App = class App {
     document.documentElement.classList.toggle('mp-hide-native', hide);
   }
 
-  // ------------------------------------------------------------ Per-frame: overlay + current line
+  // ============================================================ Per-frame: overlay + Mine button
 
-  /** Animation loop: position the overlay, show active cues, highlight and follow the current line. */
+  /** Animation loop: overlay subtitles and the Mine button. */
   _tick() {
     requestAnimationFrame(this._tick);
     const video = this.adapter.getVideo();
+    const onPage = !!video && this.adapter.isWatchPage();
+
+    const showFab = onPage && !this.open && (video.paused || Date.now() - this.lastMove < MP_FAB_IDLE);
+    if (showFab !== this._fabShown) {
+      this._fabShown = showFab;
+      this.fab.classList.toggle('mp-visible', showFab);
+    }
+
     const cues = this.media.cues;
-    if (!video || !cues.length || !this.adapter.isWatchPage()) {
+    if (!onPage || !cues.length || this.open || !this.settings.overlayEnabled) {
       if (this._lastOverlayKey !== '') { this.overlay.replaceChildren(); this._lastOverlayKey = ''; }
-      return;
-    }
-    const t = video.currentTime;
-    const active = MP.subs.activeAt(cues, t);
-    const key = active.join(',');
-
-    const showOverlay = this.settings.overlayEnabled;
-    const ovKey = showOverlay ? key : '';
-    if (ovKey !== this._lastOverlayKey) {
-      this._lastOverlayKey = ovKey;
-      this.overlay.replaceChildren(...(showOverlay ? active : []).map((i) => MP.el('div', { className: 'mp-ov-cue', 'data-cue': i },
-        cues[i].lines.map((line) => MP.el('div', { className: 'mp-ov-line', text: line })))));
-    }
-    this._positionOverlay(video);
-
-    if (key !== this.activeIdx.join(',')) {
-      for (const i of this.activeIdx) if (this.rows[i]) this.rows[i].classList.remove('mp-current');
-      for (const i of active) if (this.rows[i]) this.rows[i].classList.add('mp-current');
-      this.activeIdx = active;
-      if (this.panelOpen && !video.paused && active.length && Date.now() - this.lastUserScroll > 4000) {
-        this._scrollToRow(active[active.length - 1], 'center', true);
+    } else {
+      const active = MP.subs.activeAt(cues, video.currentTime);
+      const key = active.join(',');
+      if (key !== this._lastOverlayKey) {
+        this._lastOverlayKey = key;
+        this.overlay.replaceChildren(...active.map((i) => MP.el('div', { className: 'mp-ov-cue', 'data-cue': i },
+          cues[i].lines.map((line) => MP.el('div', { className: 'mp-ov-line', text: line })))));
       }
     }
+    if (onPage) this._positionOnVideo(video);
   }
 
-  /** Place the overlay near the bottom of the visible video area, left of the panel. */
-  _positionOverlay(video) {
+  /** Place the overlay near the bottom of the video and the Mine button at its lower right. */
+  _positionOnVideo(video) {
     const r = video.getBoundingClientRect();
-    const right = this.panelOpen ? Math.min(r.right, window.innerWidth - this.panel.offsetWidth) : r.right;
     const fontPx = Math.max(16, r.height * 0.048 * (this.settings.overlayScale || 1));
-    const k = `${r.left}|${right}|${r.bottom}|${r.height}|${fontPx}`;
+    const k = `${r.left}|${r.right}|${r.bottom}|${r.height}|${fontPx}`;
     if (k === this._lastPosKey) return;
     this._lastPosKey = k;
+    const left = Math.max(0, r.left);
     const s = this.overlay.style;
-    s.left = `${Math.max(0, r.left)}px`;
-    s.width = `${Math.max(100, right - Math.max(0, r.left))}px`;
+    s.left = `${left}px`;
+    s.width = `${Math.max(100, r.right - left)}px`;
     s.bottom = `${Math.max(0, window.innerHeight - r.bottom + r.height * 0.09)}px`;
     s.fontSize = `${fontPx}px`;
+    const f = this.fab.style;
+    f.right = `${Math.max(12, window.innerWidth - r.right + 28)}px`;
+    f.bottom = `${Math.max(12, window.innerHeight - r.bottom + r.height * 0.2)}px`;
   }
 
-  // ------------------------------------------------------------ Transcript + selection
+  // ============================================================ Selection (step 1)
 
-  /** Rebuild the transcript rows for the current cues. */
-  _renderTranscript() {
+  /** Select the line the user most likely means: last Shift-hovered overlay line, else the line at the playhead. */
+  _selectDefault() {
     const cues = this.media.cues;
-    const sig = cues.length ? cues : `${this.media.status}|${this.media.error}|${this.adapter.isWatchPage()}`;
-    if (this._renderedCues === sig) return;
-    this._renderedCues = sig;
-    this.rows = cues.map((c, i) => MP.el('div', { className: 'mp-row', 'data-cue': i }, [
-      MP.el('span', { className: 'mp-ts', text: MP.fmtTime(c.start), title: 'Jump here' }),
-      MP.el('span', { className: 'mp-text', text: c.text }),
-    ]));
-    this.activeIdx = [];
-    if (!cues.length) {
-      const msg = this.media.status === 'loading' ? 'Loading subtitles…'
-        : this.media.error || (this.adapter.isWatchPage() ? 'Waiting for the player…' : 'Open a video to see its transcript.');
-      this.transcript.replaceChildren(MP.el('div', { className: 'mp-empty', text: msg }));
-    } else {
-      this.transcript.replaceChildren(...this.rows);
+    if (!cues.length) { this.sel = null; return; }
+    let i;
+    if (this.hover && Date.now() - this.hover.at < MP_HOVER_TTL && cues[this.hover.i]) i = this.hover.i;
+    else {
+      const video = this.adapter.getVideo();
+      const t = video ? video.currentTime : 0;
+      const active = MP.subs.activeAt(cues, t);
+      i = active.length ? active[active.length - 1] : Math.max(0, MP.subs.cueAt(cues, t));
     }
-    this._renderSelHighlight();
-  }
-
-  /** Scroll the transcript (only) so a row is centred. Avoids scrollIntoView, which can scroll the page too. */
-  _scrollToRow(i, block = 'center', smooth = false) {
-    const row = this.rows[i];
-    if (!row || !this.panelOpen) return;
-    const t = this.transcript;
-    const offset = row.getBoundingClientRect().top - t.getBoundingClientRect().top + t.scrollTop;
-    const top = block === 'center' ? offset - t.clientHeight / 2 + row.offsetHeight / 2 : offset;
-    t.scrollTo({ top: Math.max(0, top), behavior: smooth ? 'smooth' : 'auto' });
-  }
-
-  /** Line the user means by default: last Shift-hovered line (Yomitan lookup), else the line at the playhead. */
-  _defaultCueIndex() {
-    const cues = this.media.cues;
-    if (!cues.length) return -1;
-    if (this.hover && Date.now() - this.hover.at < MP_HOVER_TTL && cues[this.hover.i]) return this.hover.i;
-    const video = this.adapter.getVideo();
-    const t = video ? video.currentTime : 0;
-    const active = MP.subs.activeAt(cues, t);
-    if (active.length) return active[active.length - 1];
-    return Math.max(0, MP.subs.cueAt(cues, t));
+    this.sel = { s: i, so: 0, e: i, eo: cues[i].text.length };
   }
 
   /** Select one whole line. */
-  _selectCue(i, auto) {
+  _selectCue(i) {
     const c = this.media.cues[i];
     if (!c) return;
-    this.sel = { s: i, so: 0, e: i, eo: c.text.length, auto };
-    this._onSelChanged();
-  }
-
-  /** Turn a native text selection inside the transcript into the card selection. */
-  _captureSelection() {
-    const ns = window.getSelection();
-    if (!ns || !ns.rangeCount || ns.isCollapsed) return;
-    const range = ns.getRangeAt(0);
-    if (!this.transcript.contains(range.commonAncestorContainer)) return;
-    let first = -1;
-    let last = -1;
-    let so = 0;
-    let eo = 0;
-    for (let i = 0; i < this.rows.length; i++) {
-      const tn = this.rows[i].lastChild.firstChild;
-      if (!tn || !range.intersectsNode(tn)) continue;
-      if (first < 0) { first = i; so = range.startContainer === tn ? range.startOffset : 0; }
-      last = i;
-      eo = range.endContainer === tn ? range.endOffset : tn.length;
-    }
-    if (first < 0) return;
-    const cues = this.media.cues;
-    if (last > first && eo === 0) { last--; eo = cues[last].text.length; }
-    if (last > first && so >= cues[first].text.length) { first++; so = 0; }
-    if (first === last && so >= eo) return;
-    this.sel = { s: first, so, e: last, eo, auto: false };
-    ns.removeAllRanges();
-    this._onSelChanged();
-  }
-
-  /** Extend the selection by whole lines (dir -1 = previous, +1 = next). */
-  _extend(dir) {
-    if (!this.sel) return;
-    const cues = this.media.cues;
-    if (dir < 0 && this.sel.s > 0) { this.sel.s--; this.sel.so = 0; }
-    if (dir > 0 && this.sel.e < cues.length - 1) { this.sel.e++; this.sel.eo = cues[this.sel.e].text.length; }
-    this.sel.auto = false;
-    this._onSelChanged();
-  }
-
-  /** Expand partial lines in the selection to whole lines. */
-  _wholeLines() {
-    if (!this.sel) return;
-    this.sel.so = 0;
-    this.sel.eo = this.media.cues[this.sel.e].text.length;
-    this.sel.auto = false;
-    this._onSelChanged();
+    this.sel = { s: i, so: 0, e: i, eo: c.text.length };
+    this._renderSelection();
   }
 
   /** The selected sentence text. Lines within a subtitle are space-separated; subtitles are joined with a
@@ -461,44 +431,225 @@ MP.App = class App {
     return this.sel ? `${this.media.key}|${this.media.trackId}|${this.sel.s}-${this.sel.e}` : '';
   }
 
-  /** Re-render everything that depends on the selection. */
-  _onSelChanged() {
-    this._renderSelHighlight();
-    this._renderSentence();
-    this._renderAudio();
-    this._renderCard();
+  /** Build the transcript rows if the cues changed. */
+  _renderLines() {
+    const cues = this.media.cues;
+    if (this._renderedCues === cues) return;
+    this._renderedCues = cues;
+    this.rows = cues.map((c, i) => MP.el('div', { className: 'mp-row', 'data-cue': i }, [
+      MP.el('span', { className: 'mp-text', 'data-cue': i, text: c.text }),
+    ]));
+    this.lines.replaceChildren(...this.rows);
   }
 
-  /** Paint the selection with the CSS Custom Highlight API and mark selected rows. */
-  _renderSelHighlight() {
-    for (const r of this.transcript.querySelectorAll('.mp-in-sel')) r.classList.remove('mp-in-sel');
-    if (!this.sel || !this.rows.length) {
+  /** Text node of a transcript row. */
+  _textNode(i) {
+    const row = this.rows[i];
+    return row && row.firstChild.firstChild;
+  }
+
+  /** Client rect of the selection edge: left edge of the first selected char, or right edge of the last. */
+  _edgeRect(which) {
+    const { s, so, e, eo } = this.sel;
+    const r = document.createRange();
+    if (which === 'start') {
+      const tn = this._textNode(s);
+      r.setStart(tn, so);
+      r.setEnd(tn, Math.min(so + 1, tn.length));
+      return r.getClientRects()[0] || r.getBoundingClientRect();
+    }
+    const tn = this._textNode(e);
+    r.setStart(tn, Math.max(0, eo - 1));
+    r.setEnd(tn, eo);
+    const rects = r.getClientRects();
+    return rects[rects.length - 1] || r.getBoundingClientRect();
+  }
+
+  /** Paint the selection (CSS Custom Highlight API) and position the two handles. */
+  _renderSelection() {
+    const visible = this.open && this.step === 'select' && this.sel && this.rows.length && this.transcript.isConnected;
+    this.hStart.hidden = !visible;
+    this.hEnd.hidden = !visible;
+    if (!visible) {
       if (window.CSS && CSS.highlights) CSS.highlights.delete('manapua-sel');
       return;
     }
-    const hl = window.Highlight ? new Highlight() : null;
-    for (let i = this.sel.s; i <= this.sel.e; i++) {
-      const row = this.rows[i];
-      if (!row) continue;
-      row.classList.add('mp-in-sel');
-      const tn = row.lastChild.firstChild;
-      if (!hl || !tn) continue;
-      const r = document.createRange();
-      r.setStart(tn, i === this.sel.s ? this.sel.so : 0);
-      r.setEnd(tn, i === this.sel.e ? this.sel.eo : tn.length);
-      hl.add(r);
+    if (window.Highlight && CSS.highlights) {
+      const hl = new Highlight();
+      for (let i = this.sel.s; i <= this.sel.e; i++) {
+        const tn = this._textNode(i);
+        if (!tn) continue;
+        const r = document.createRange();
+        r.setStart(tn, i === this.sel.s ? this.sel.so : 0);
+        r.setEnd(tn, i === this.sel.e ? this.sel.eo : tn.length);
+        hl.add(r);
+      }
+      CSS.highlights.set('manapua-sel', hl);
     }
-    if (hl && CSS.highlights) CSS.highlights.set('manapua-sel', hl);
+    const t = this.transcript;
+    const tr = t.getBoundingClientRect();
+    for (const which of ['start', 'end']) {
+      const rect = this._edgeRect(which);
+      const h = which === 'start' ? this.hStart : this.hEnd;
+      const x = (which === 'start' ? rect.left : rect.right) - tr.left + t.scrollLeft;
+      h.style.left = `${x}px`;
+      h.style.top = `${rect.top - tr.top + t.scrollTop}px`;
+      h.style.height = `${rect.height}px`;
+    }
   }
 
-  // ------------------------------------------------------------ Recording
+  /** Create a draggable selection handle (bar + round knob). */
+  _makeHandle(which) {
+    const knob = MP.el('div', { className: 'mp-handle-knob' });
+    const handle = MP.el('div', { className: `mp-handle mp-handle-${which}`, hidden: true }, [
+      MP.el('div', { className: 'mp-handle-bar' }), knob,
+    ]);
+    knob.addEventListener('pointerdown', (e) => {
+      if (!this.sel) return;
+      e.preventDefault();
+      knob.setPointerCapture(e.pointerId);
+      const rect = this._edgeRect(which);
+      const ax = which === 'start' ? rect.left + 1 : rect.right - 1;
+      const ay = rect.top + rect.height / 2;
+      this.drag = { which, dx: ax - e.clientX, dy: ay - e.clientY, x: e.clientX, y: e.clientY };
+      handle.classList.add('mp-dragging');
+      this._dragLoop();
+    });
+    knob.addEventListener('pointermove', (e) => {
+      if (!this.drag) return;
+      this.drag.x = e.clientX;
+      this.drag.y = e.clientY;
+      this._dragUpdate();
+    });
+    const end = () => {
+      if (!this.drag) return;
+      this.drag = null;
+      handle.classList.remove('mp-dragging');
+      this._justDragged = Date.now();
+      this._renderSelection();
+    };
+    knob.addEventListener('pointerup', end);
+    knob.addEventListener('pointercancel', end);
+    return handle;
+  }
+
+  /** Transcript position {i, o} (caret between characters) nearest a client point, or null. */
+  _caretAt(x, y) {
+    const tr = this.transcript.getBoundingClientRect();
+    y = Math.min(Math.max(y, tr.top + 2), tr.bottom - 2);
+    const r = document.caretRangeFromPoint(x, y);
+    if (r && r.startContainer.nodeType === Node.TEXT_NODE) {
+      const span = r.startContainer.parentElement;
+      if (span && span.classList.contains('mp-text') && this.lines.contains(span)) {
+        return { i: +span.dataset.cue, o: r.startOffset };
+      }
+    }
+    const lr = this.lines.getBoundingClientRect();
+    const row = document.elementsFromPoint(lr.left + lr.width / 2, y).find((n) => n.classList && n.classList.contains('mp-row'));
+    if (!row) return null;
+    const span = row.firstChild;
+    const sr = span.getBoundingClientRect();
+    return { i: +row.dataset.cue, o: x < sr.left + sr.width / 2 ? 0 : span.textContent.length };
+  }
+
+  /** Move the dragged handle to the caret under the (offset) pointer, keeping start before end. */
+  _dragUpdate() {
+    const d = this.drag;
+    const pos = this._caretAt(d.x + d.dx, d.y + d.dy);
+    if (!pos) return;
+    const cues = this.media.cues;
+    const len = (i) => cues[i].text.length;
+    if (d.which === 'start') {
+      if (pos.o >= len(pos.i) && pos.i < cues.length - 1) { pos.i++; pos.o = 0; }
+      if (mpCmp(pos, { i: this.sel.e, o: this.sel.eo }) >= 0) return;
+      this.sel.s = pos.i;
+      this.sel.so = pos.o;
+    } else {
+      if (pos.o <= 0 && pos.i > 0) { pos.i--; pos.o = len(pos.i); }
+      if (mpCmp(pos, { i: this.sel.s, o: this.sel.so }) <= 0) return;
+      this.sel.e = pos.i;
+      this.sel.eo = pos.o;
+    }
+    this._renderSelection();
+  }
+
+  /** While dragging near the top/bottom edge, auto-scroll the transcript. */
+  _dragLoop() {
+    if (!this.drag) return;
+    const tr = this.transcript.getBoundingClientRect();
+    const y = this.drag.y + this.drag.dy;
+    let v = 0;
+    if (y < tr.top + 40) v = -Math.ceil((tr.top + 40 - y) / 5);
+    else if (y > tr.bottom - 40) v = Math.ceil((y - tr.bottom + 40) / 5);
+    if (v) {
+      this.transcript.scrollTop += Math.max(-30, Math.min(30, v));
+      this._dragUpdate();
+    }
+    requestAnimationFrame(() => this._dragLoop());
+  }
+
+  /** Scroll the transcript so the selection is centred. */
+  _scrollToSel() {
+    if (!this.sel || !this.rows[this.sel.s] || !this.transcript.isConnected) return;
+    const t = this.transcript;
+    const row = this.rows[this.sel.s];
+    const offset = row.getBoundingClientRect().top - t.getBoundingClientRect().top + t.scrollTop;
+    t.scrollTop = Math.max(0, offset - t.clientHeight / 2 + row.offsetHeight / 2);
+    this._renderSelection();
+  }
+
+  /** Confirm the selection and move on to making the card. */
+  _confirmSentence() {
+    if (!this.sel) return;
+    this.step = 'card';
+    if (!this.note) this.watcher.reset();
+    this._render();
+  }
+
+  // ============================================================ Card (step 1b)
+
+  /** A note was added in the watched deck while waiting for one: target it. */
+  async onNewNote(noteId) {
+    if (!this.open || this.step !== 'card') return;
+    try {
+      const info = await MP.anki.noteInfo(noteId);
+      if (!info) return;
+      this.note = info;
+      this._render();
+    } catch (e) {
+      this.toast(e.message, 'error');
+    }
+  }
+
+  /** Target the most recently added note in the watched deck. */
+  async useLastCard() {
+    try {
+      const id = await MP.anki.latestNoteId(this.settings.watchDeck, 7);
+      if (!id) { this.toast(`No cards were added to "${this.settings.watchDeck}" in the last 7 days.`, 'error'); return; }
+      this.note = await MP.anki.noteInfo(id);
+      this._render();
+    } catch (e) {
+      this.toast(e.message, 'error');
+    }
+  }
+
+  /** Update Anki connectivity. */
+  setAnkiStatus(ok, error) {
+    if (this.ankiOk === ok && this.ankiError === (error || '')) return;
+    this.ankiOk = ok;
+    this.ankiError = error || '';
+    if (this.open && this.step === 'card') this._render();
+  }
+
+  // ============================================================ Audio (step 2)
 
   /**
-   * Capture mode for this page: 'system' only on Netflix when it plays through Windows Media Foundation
-   * (detected from its DRM, or after a silent tab recording), unless overridden in options. YouTube is always 'tab'.
+   * Capture mode: YouTube records from the <video> element. Netflix uses system audio when it plays through
+   * Windows Media Foundation (detected from its DRM, or after a silent tab recording), else tab capture,
+   * unless overridden in options.
    */
   captureMode() {
-    if (this.adapter.name !== 'netflix') return 'tab';
+    if (this.adapter.name !== 'netflix') return 'element';
     const pref = this.settings.netflixCapture;
     if (pref === 'tab' || pref === 'system') return pref;
     return (this.drm && this.drm.hardware) || this.forceSystem ? 'system' : 'tab';
@@ -506,13 +657,12 @@ MP.App = class App {
 
   /** Record the selected lines (whole lines) plus padding. Called directly from the Record click. */
   async record() {
-    if (!this.sel) { this.toast('Select a sentence in the transcript first.', 'error'); return; }
-    if (this.recording) return;
+    if (!this.sel || this.recording) return;
     const mode = this.captureMode();
     // getDisplayMedia needs the click's user gesture, so ask for the screen share before any await.
     let sharePromise = null;
     if (mode === 'system' && !MP.capture.systemLive()) {
-      this.toast('Netflix needs system audio: choose "Entire screen" and turn on "Share system audio" (once per session).');
+      this.toast('Choose "Entire screen" and turn on "Share system audio" (once per session).');
       sharePromise = MP.capture.requestSystem();
     }
     const cues = this.media.cues;
@@ -522,37 +672,39 @@ MP.App = class App {
     const selKey = this._selKey();
     if (this.rec && this.rec.editor) this.rec.editor.stop();
     this.recording = { progress: 0 };
-    this._renderAudio();
+    this._render();
     try {
       if (sharePromise) await sharePromise;
       const r = await MP.recordRange(this.adapter, t0, t1, (p) => {
         if (this.recording) { this.recording.progress = p; this._renderRecordingProgress(); }
       }, mode);
       const buffer = await MP.decodeAudio(r.bytes);
-      if (MP.isSilent(buffer)) {
-        if (this._onSilentRecording(mode)) {
-          this.recording = null;
-          this._renderAll();
-          return;
-        }
+      if (MP.isSilent(buffer) && this._onSilentRecording(mode)) {
+        this.recording = null;
+        this._render();
+        return;
       }
       const spans = cues.slice(s, e + 1).map((c) => ({ start: c.start - r.mediaStart, end: c.end - r.mediaStart }));
       this._dropRecording();
       this.rec = { buffer, spans, selKey, canvas: MP.el('canvas', { className: 'mp-wave' }), editor: null };
       this.recording = null;
-      this._renderAudio();
+      this._render();
       this.rec.editor = new MP.AudioEditor({
-        buffer, canvas: this.rec.canvas, subtitleSpans: spans, onChange: () => this._renderAudioTools(),
+        buffer,
+        canvas: this.rec.canvas,
+        subtitleSpans: spans,
+        onChange: () => this._renderAudioTools(),
+        onPlayState: () => this._renderAudioTools(),
       });
-      this._renderAudio();
+      this._render();
       for (const w of r.warnings) this.toast(w);
+      this.rec.editor.play();
     } catch (err) {
       this.recording = null;
-      this._renderAudio();
+      this._render();
       this.toast(err.message, 'error');
-      if (/capture is off/i.test(err.message)) { this.armed = false; this._renderStatus(); }
+      if (/capture is off/i.test(err.message)) { this.armed = false; this._render(); }
     }
-    this._renderCard();
   }
 
   /**
@@ -563,13 +715,13 @@ MP.App = class App {
   _onSilentRecording(mode) {
     if (this.adapter.name === 'netflix' && mode === 'tab' && this.settings.netflixCapture === 'auto') {
       this.forceSystem = true;
-      this.toast('That recording was silent: Netflix is using protected playback that tab capture can\'t hear. '
-        + 'Click Record again and share your entire screen with "Share system audio" turned on.', 'error');
+      this.toast('That recording was silent because Netflix plays its audio outside Chrome here. '
+        + 'Press Record again and share your entire screen with "Share system audio" on.', 'error');
       return true;
     }
     this.toast(mode === 'system'
-      ? 'The recording is silent. Make sure "Share system audio" was on (stop sharing in Chrome\'s bar, then Record again).'
-      : 'The recording is silent. Is the video muted or the volume at zero?', 'error');
+      ? 'The recording is silent. Make sure "Share system audio" was on (stop sharing, then Record again).'
+      : 'The recording is silent. Is the video muted?', 'error');
     return false;
   }
 
@@ -579,73 +731,16 @@ MP.App = class App {
     this.rec = null;
   }
 
-  // ------------------------------------------------------------ Card target
+  // ============================================================ Preview + save (step 3)
 
-  /** A note was added in the watched deck (presumably by Yomitan): target it and open the panel. */
-  async onNewNote(noteId) {
-    let info;
-    try {
-      info = await MP.anki.noteInfo(noteId);
-    } catch (e) {
-      this.toast(e.message, 'error');
-      return;
-    }
-    if (!info) return;
-    this.note = info;
-    this.discardArmed = false;
-    if ((!this.sel || this.sel.auto) && this.media.cues.length) {
-      const i = this._defaultCueIndex();
-      if (i >= 0) this._selectCue(i, true);
-    }
-    if (this.settings.autoOpenOnNewCard && !this.panelOpen && this.adapter.isWatchPage()) this.openPanel();
-    this._renderCard();
-    if (this.sel) this._scrollToRow(this.sel.s, 'center');
-    this.toast(`New card: ${MP.anki.noteLabel(info)}`);
-  }
-
-  /** Target the most recently added note in the watched deck. */
-  async useLastCard() {
-    try {
-      const id = await MP.anki.latestNoteId(this.settings.watchDeck, 7);
-      if (!id) { this.toast(`No cards added to "${this.settings.watchDeck}" in the last 7 days.`, 'error'); return; }
-      this.note = await MP.anki.noteInfo(id);
-      this.discardArmed = false;
-      this._renderCard();
-    } catch (e) {
-      this.toast(e.message, 'error');
-    }
-  }
-
-  /** Delete the targeted note (two clicks to confirm). */
-  async discardCard() {
-    if (!this.note) return;
-    if (!this.discardArmed) {
-      this.discardArmed = true;
-      this._renderCard();
-      setTimeout(() => { if (this.discardArmed) { this.discardArmed = false; this._renderCard(); } }, 4000);
-      return;
-    }
-    try {
-      await MP.anki.deleteNote(this.note.noteId);
-      this.toast(`Deleted card ${MP.anki.noteLabel(this.note)}`);
-      this.note = null;
-    } catch (e) {
-      this.toast(e.message, 'error');
-    }
-    this.discardArmed = false;
-    this._renderCard();
-  }
-
-  // ------------------------------------------------------------ Preview + apply
-
-  /** Encode the edited clip and show the card preview. */
+  /** Encode the edited clip and go to the preview step. */
   async openPreview() {
-    if (!this.note || !this.rec || !this.rec.editor) return;
-    this.busy = 'Preparing preview…';
-    this._renderCard();
+    if (!this.note || !this.rec || !this.rec.editor || this.busy) return;
+    this.busy = 'preparing';
+    this._renderFooter();
     try {
       const fresh = await MP.anki.noteInfo(this.note.noteId);
-      if (!fresh) { this.note = null; throw new Error('That card no longer exists in Anki.'); }
+      if (!fresh) throw new Error('That card no longer exists in Anki. Go back and make it again.');
       this.note = fresh;
       this.rec.editor.stop();
       const mp3 = await this.rec.editor.exportMp3(this.settings.mp3Bitrate);
@@ -657,47 +752,34 @@ MP.App = class App {
         stop: null,
       };
       MP.anki.computeFields(fresh, this.settings, this.preview.sentence, this.preview.filename); // validate field names
-      this.busy = ''; // clear before drawing, or the preview's Save button renders disabled with this text
-      this._renderPreview();
+      this.step = 'preview';
     } catch (e) {
       this.preview = null;
       this.toast(e.message, 'error');
     }
     this.busy = '';
-    this._renderCard();
+    this._render();
   }
 
-  /** Close the preview without saving. */
-  _closePreview() {
-    if (this.preview && this.preview.stop) this.preview.stop();
-    this.preview = null;
-    this.previewEl.hidden = true;
-  }
-
-  /** Write the sentence and clip to the note, then reset for the next card. */
-  async approve() {
+  /** Write the sentence and clip to the note. */
+  async save() {
     const p = this.preview;
-    if (!p || !this.note) return;
-    this.busy = 'Saving to Anki…';
-    this._renderPreview();
+    if (!p || !this.note || this.busy) return;
+    this.busy = 'saving';
+    this._renderFooter();
     try {
       await MP.anki.applyToNote(this.note.noteId, this.settings, p.sentence, p.filename, p.mp3);
-      this.toast(`Saved to ${MP.anki.noteLabel(this.note)}`, 'ok');
-      this._closePreview();
-      this.note = null;
-      this.sel = null;
-      this._dropRecording();
-      this.busy = '';
-      this._renderAll();
-      if (document.activeElement && this.root.contains(document.activeElement)) document.activeElement.blur();
+      if (p.stop) p.stop();
+      this.saved = { label: MP.anki.noteLabel(this.note) };
+      this.step = 'done';
     } catch (e) {
-      this.busy = '';
-      this._renderPreview();
       this.toast(e.message, 'error');
     }
+    this.busy = '';
+    this._render();
   }
 
-  /** Play a [sound:...] file from the preview: our new clip from memory, others from Anki's media folder. */
+  /** Play a [sound:...] file from the preview: the new clip from memory, others from Anki's media folder. */
   async _playSound(filename) {
     const p = this.preview;
     if (!p) return;
@@ -715,246 +797,271 @@ MP.App = class App {
     }
   }
 
-  // ------------------------------------------------------------ Rendering
-
-  /** Re-render every section. */
-  _renderAll() {
-    this._renderTrackSelect();
-    this._renderStatus();
-    this._renderTranscript();
-    this._renderSentence();
-    this._renderAudio();
-    this._renderCard();
-    this._updateNativeSubs();
-    this.overlayToggle.checked = !!this.settings.overlayEnabled;
-  }
-
-  /** Populate the track dropdown. */
-  _renderTrackSelect() {
-    const tracks = this.media.tracks.filter((t) => t.usable);
-    const opts = tracks.map((t) => MP.el('option', { value: t.id, text: t.label, selected: t.id === this.media.trackId }));
-    if (!this.media.trackId) opts.unshift(MP.el('option', { value: '', text: tracks.length ? 'Choose subtitles…' : 'No subtitles', selected: true }));
-    this.trackSelect.replaceChildren(...opts);
-  }
-
-  /** Connection / capture / subtitle status line. */
-  _renderStatus() {
-    const el = MP.el;
-    const dot = (ok) => el('span', { className: `mp-dot ${ok ? 'mp-ok' : ok === null ? '' : 'mp-bad'}` });
-    const m = this.media;
-    const subs = m.status === 'ready' ? `${m.cues.length} lines` : m.status === 'loading' ? 'loading…' : m.status === 'error' ? 'no subtitles' : '—';
-    let audio;
-    if (this.captureMode() === 'system') {
-      const live = MP.capture.systemLive();
-      audio = el('span', {
-        title: live ? 'Recording from system audio (Netflix plays outside Chrome\'s audio pipeline here)'
-          : 'Netflix plays outside Chrome\'s audio pipeline here, so manapua records system audio. Record will ask you to share your screen.',
-      }, [
-        dot(live ? true : null),
-        live ? 'System audio on' : 'System audio (on Record)',
-        live ? el('button', { className: 'mp-link', text: 'stop', onclick: () => MP.capture.releaseSystem() }) : null,
-      ]);
-    } else {
-      audio = el('span', { title: this.armed ? 'Tab audio capture is on' : 'Click the manapua toolbar icon or press Alt+K to turn on audio capture' },
-        [dot(this.armed), this.armed ? 'Audio on' : 'Audio off (Alt+K)']);
-    }
-    this.statusEl.replaceChildren(
-      el('span', { title: this.ankiError || 'Connected to AnkiConnect' }, [dot(this.ankiOk), this.ankiOk === false ? 'Anki offline' : 'Anki']),
-      audio,
-      el('span', {}, [dot(m.status === 'ready' ? true : m.status === 'error' ? false : null), `Subs: ${subs}`]),
-    );
-  }
-
-  /** Sentence section: selected text and line controls. */
-  _renderSentence() {
-    const el = MP.el;
-    const cues = this.media.cues;
-    if (!this.sel || !cues.length) {
-      this.sentenceSec.replaceChildren(
-        el('div', { className: 'mp-sec-title', text: 'Sentence' }),
-        el('div', { className: 'mp-hint', text: 'Drag-select text in the transcript (triple-click selects a line).' }),
-      );
-      return;
-    }
-    const { s, e } = this.sel;
-    const lineInfo = s === e ? `line ${s + 1}` : `lines ${s + 1}–${e + 1}`;
-    this.sentenceSec.replaceChildren(
-      el('div', { className: 'mp-sec-title' }, [
-        'Sentence',
-        el('span', { className: 'mp-meta', text: `${lineInfo} · ${MP.fmtTime(cues[s].start, true)}–${MP.fmtTime(cues[e].end, true)}` }),
-      ]),
-      el('div', { className: 'mp-sentence', text: this._sentenceText() }),
-      el('div', { className: 'mp-tools' }, [
-        el('button', { text: '◀ + previous line', disabled: s === 0, onclick: () => this._extend(-1) }),
-        el('button', { text: '+ next line ▶', disabled: e >= cues.length - 1, onclick: () => this._extend(1) }),
-        el('button', { text: 'Whole lines', onclick: () => this._wholeLines() }),
-      ]),
-    );
-  }
-
-  /** Audio section: record button, progress, waveform editor. */
-  _renderAudio() {
-    const el = MP.el;
-    const stale = this.rec && this.rec.selKey !== this._selKey();
-    const children = [
-      el('div', { className: 'mp-sec-title' }, [
-        'Audio',
-        this.rec && this.rec.editor ? el('span', { className: 'mp-meta', text: `${this.rec.editor.keptDuration().toFixed(1)}s` }) : null,
-      ]),
-    ];
-    if (this.recording) {
-      this.progressBar = el('div', { className: 'mp-progress-bar' });
-      children.push(el('div', { className: 'mp-progress' }, [this.progressBar]), el('div', { className: 'mp-hint', text: 'Recording… (the video plays the clip in real time)' }));
-    } else {
-      children.push(el('div', { className: 'mp-tools' }, [
-        el('button', {
-          className: this.rec && !stale ? '' : 'mp-primary',
-          text: this.rec ? '⏺ Re-record' : '⏺ Record',
-          disabled: !this.sel,
-          onclick: () => this.record(),
-        }),
-        this._audioHint(),
-        MP.capture.systemLive() ? el('button', {
-          text: '■ Stop screen sharing',
-          title: 'End the system-audio screen share. The next Netflix recording will ask to share again.',
-          onclick: () => {
-            MP.capture.releaseSystem();
-            this.toast('Screen sharing stopped.');
-          },
-        }) : null,
-      ]));
-      if (stale) children.push(el('div', { className: 'mp-warn', text: 'The selected lines changed since this recording. Re-record to match.' }));
-      if (this.rec) {
-        children.push(this.rec.canvas);
-        this.audioToolsEl = el('div', { className: 'mp-tools' });
-        children.push(this.audioToolsEl, el('div', {
-          className: 'mp-hint',
-          text: 'Click the waveform to play from that point, drag to select. Yellow = subtitle timing, hatched = cut.',
-        }));
-      }
-    }
-    this.audioSec.replaceChildren(...children);
-    if (this.rec && this.rec.editor) {
-      this._renderAudioTools();
-      this.rec.editor.draw();
-    }
-  }
-
-  /** Hint next to the Record button about what recording will need, or null. */
-  _audioHint() {
-    if (this.captureMode() === 'system') {
-      return MP.capture.systemLive() ? null
-        : MP.el('span', { className: 'mp-hint', text: 'Will ask to share your screen (pick "Entire screen" + "Share system audio").' });
-    }
-    return this.armed ? null : MP.el('span', { className: 'mp-hint', text: 'Audio capture is off: press Alt+K first.' });
-  }
-
-  /** Editor toolbar (enabled state depends on the waveform selection). */
-  _renderAudioTools() {
-    if (!this.rec || !this.rec.editor || !this.audioToolsEl) return;
-    const ed = this.rec.editor;
-    const el = MP.el;
-    const hasSel = !!ed.sel;
-    this.audioToolsEl.replaceChildren(
-      el('button', { text: '▶ Play', title: 'Play the edited clip', onclick: () => ed.play() }),
-      el('button', { text: '■', title: 'Stop', onclick: () => ed.stop() }),
-      el('button', { text: '▶ Selection', disabled: !hasSel, onclick: () => ed.play({ selectionOnly: true }) }),
-      el('button', { text: '✂ Cut', title: 'Remove the selected part', disabled: !hasSel, onclick: () => ed.cutSelection() }),
-      el('button', { text: 'Keep only', title: 'Remove everything outside the selection', disabled: !hasSel, onclick: () => ed.trimToSelection() }),
-      el('button', { text: 'Fit to subs', title: 'Trim the padding down to the subtitle timing', onclick: () => ed.fitToSubtitles() }),
-      el('button', { text: '↶ Undo', disabled: !ed.history.length, onclick: () => ed.undo() }),
-      el('button', { text: 'Reset', disabled: !ed.removed.length, onclick: () => ed.resetEdits() }),
-    );
-    const meta = this.audioSec.querySelector('.mp-meta');
-    if (meta) meta.textContent = `${ed.keptDuration().toFixed(1)}s`;
-  }
-
-  /** Update the recording progress bar width. */
-  _renderRecordingProgress() {
-    if (this.progressBar && this.recording) this.progressBar.style.width = `${Math.round(this.recording.progress * 100)}%`;
-  }
-
-  /** Card section: target note, discard, preview button. */
-  _renderCard() {
-    const el = MP.el;
-    const children = [el('div', { className: 'mp-sec-title' }, [
-      'Card',
-      el('button', { className: 'mp-link', text: 'Use last added card', onclick: () => this.useLastCard() }),
-    ])];
-    if (this.note) {
-      children.push(el('div', { className: 'mp-note' }, [
-        el('span', { className: 'mp-note-label', text: MP.anki.noteLabel(this.note) }),
-        el('button', {
-          className: this.discardArmed ? 'mp-danger' : '',
-          text: this.discardArmed ? 'Click again to delete' : 'Discard card',
-          title: 'Delete this card from Anki',
-          onclick: () => this.discardCard(),
-        }),
-      ]));
-    } else {
-      children.push(el('div', { className: 'mp-hint', text: 'Shift+hover a word, then click ＋ in Yomitan. manapua picks up the new card automatically.' }));
-    }
-    const ready = this.note && this.rec && this.rec.editor && this.sel && !this.recording;
-    children.push(el('div', { className: 'mp-tools' }, [
-      el('button', { className: 'mp-primary', text: this.busy || 'Preview card →', disabled: !ready || !!this.busy, onclick: () => this.openPreview() }),
-    ]));
-    this.cardSec.replaceChildren(...children);
-  }
-
-  /** Preview layer: every field with the new values; the sentence stays editable. */
-  _renderPreview() {
-    const p = this.preview;
-    if (!p || !this.note) { this.previewEl.hidden = true; return; }
-    const el = MP.el;
-    let computed;
+  /** Delete the half-finished card and close. */
+  async _deleteAndClose() {
     try {
-      computed = MP.anki.computeFields(this.note, this.settings, p.sentence, p.filename).all;
+      await MP.anki.deleteNote(this.note.noteId);
+      this.toast(`Deleted the card for ${MP.anki.noteLabel(this.note)}.`);
     } catch (e) {
       this.toast(e.message, 'error');
       return;
     }
-    const fieldEls = Object.entries(computed).map(([name, value]) => {
+    this.note = null;
+    this.closeModal();
+  }
+
+  // ============================================================ Rendering
+
+  /** Small helpers for buttons. kind: 'green' | 'blue' | 'red' | 'white' | 'link'. */
+  _btn(text, kind, onclick, { disabled = false, title = '', className = '' } = {}) {
+    return MP.el('button', { className: `mp-btn mp-btn-${kind} ${className}`, text, onclick, disabled, title: title || undefined });
+  }
+
+  /** Re-render the progress bar, current step body and footer. */
+  _render() {
+    if (!this.open) return;
+    this.progressFill.style.width = `${Math.round(MP_PROGRESS[this.step] * 100)}%`;
+    const scroll = this.transcript.scrollTop;
+    const renderers = {
+      select: () => this._bodySelect(),
+      card: () => this._bodyCard(),
+      audio: () => this._bodyAudio(),
+      preview: () => this._bodyPreview(),
+      done: () => this._bodyDone(),
+    };
+    this.body.className = `mp-body mp-step-${this.step}`;
+    this.body.replaceChildren(...renderers[this.step]());
+    if (this.step === 'select') {
+      this.transcript.scrollTop = scroll;
+      this._renderSelection();
+    } else {
+      this._renderSelection();
+    }
+    if (this.step === 'audio' && this.rec && this.rec.editor) {
+      this._renderAudioTools();
+      this.rec.editor.draw();
+    }
+    this._renderFooter();
+  }
+
+  /** Step heading. */
+  _heading(title, sub) {
+    return MP.el('div', { className: 'mp-heading' }, [
+      MP.el('h2', { text: title }),
+      sub ? MP.el('p', { text: sub }) : null,
+    ]);
+  }
+
+  /** Step 1a body: transcript with handles, or a status message. */
+  _bodySelect() {
+    const m = this.media;
+    if (!this.adapter.isWatchPage()) return [this._heading('Open a video first')];
+    if (!m.cues.length) {
+      const msg = m.status === 'loading' || m.status === 'idle' ? 'Loading subtitles…' : m.error || 'No subtitles yet.';
+      return [this._heading('Select the sentence'), MP.el('div', { className: 'mp-empty', text: msg })];
+    }
+    this._renderLines();
+    return [
+      this._heading('Select the sentence', 'Drag the blue handles to adjust. Tap a line to select it.'),
+      this.transcript,
+    ];
+  }
+
+  /** Step 1b body: the isolated sentence and Yomitan instructions. */
+  _bodyCard() {
+    const el = MP.el;
+    const parts = [
+      this._heading(this.note ? 'Card created!' : 'Now make the card'),
+      el('div', { className: 'mp-bubble', text: this._sentenceText() }),
+    ];
+    if (this.note) {
+      parts.push(el('div', { className: 'mp-success' }, [
+        el('span', { className: 'mp-check', text: '✓' }),
+        el('span', { className: 'mp-success-label', text: MP.anki.noteLabel(this.note) }),
+      ]));
+    } else {
+      parts.push(el('ol', { className: 'mp-steps' }, [
+        el('li', {}, ['Hold ', el('kbd', { text: 'Shift' }), ' and hover the word you want to learn.']),
+        el('li', {}, ['Click ', el('kbd', { text: '＋' }), ' in the Yomitan popup.']),
+      ]));
+      if (this.ankiOk === false) {
+        parts.push(el('div', { className: 'mp-banner mp-banner-red', text: `Can't reach Anki. Is it open? (${this.ankiError})` }));
+      } else {
+        parts.push(el('div', { className: 'mp-waiting' }, [
+          el('span', { className: 'mp-dots' }, [el('i'), el('i'), el('i')]), 'Waiting for your card',
+        ]));
+      }
+      parts.push(this._btn('Use the last card I added instead', 'link', () => this.useLastCard()));
+    }
+    return parts;
+  }
+
+  /** Step 2 body: record button / progress / waveform editor. */
+  _bodyAudio() {
+    const el = MP.el;
+    const parts = [this._heading('Record the audio'), el('div', { className: 'mp-sentence-small', text: this._sentenceText() })];
+    const mode = this.captureMode();
+    const blockedTab = mode === 'tab' && !this.armed;
+    if (this.recording) {
+      this.progressBar = el('div', { className: 'mp-rec-progress-fill' });
+      parts.push(el('div', { className: 'mp-rec-area' }, [
+        el('div', { className: 'mp-rec-progress' }, [this.progressBar]),
+        el('div', { className: 'mp-rec-caption', text: 'Recording… the video is playing the clip' }),
+      ]));
+      return parts;
+    }
+    if (!this.rec) {
+      parts.push(el('div', { className: 'mp-rec-area' }, [
+        el('button', {
+          className: 'mp-rec-btn', title: 'Record', disabled: blockedTab, onclick: () => this.record(),
+        }, [el('span', { className: 'mp-rec-dot' })]),
+        el('div', { className: 'mp-rec-caption', text: 'Record' }),
+      ]));
+      if (blockedTab) {
+        parts.push(el('div', { className: 'mp-banner mp-banner-blue' }, [
+          'Press ', el('kbd', { text: 'Alt+K' }), ' (or click the manapua icon in the toolbar) once so manapua can hear this tab.',
+        ]));
+      } else if (mode === 'system' && !MP.capture.systemLive()) {
+        parts.push(el('div', { className: 'mp-hint', text: 'Chrome will ask to share your screen: pick "Entire screen" and turn on "Share system audio".' }));
+      }
+    } else {
+      const stale = this.rec.selKey !== this._selKey();
+      parts.push(this.rec.canvas);
+      this.audioToolsEl = el('div', { className: 'mp-tools' });
+      parts.push(this.audioToolsEl);
+      parts.push(el('div', { className: 'mp-hint', text: 'Click the waveform to play from there. Drag across it to select a part.' }));
+      if (stale) parts.push(el('div', { className: 'mp-banner mp-banner-yellow', text: 'Your sentence changed since this recording. Record it again.' }));
+    }
+    if (mode === 'system' && MP.capture.systemLive()) {
+      parts.push(this._btn('Stop screen sharing', 'link', () => { MP.capture.releaseSystem(); this.toast('Screen sharing stopped.'); }));
+    }
+    return parts;
+  }
+
+  /** Editor buttons (enabled state depends on the waveform selection and playback). */
+  _renderAudioTools() {
+    if (!this.rec || !this.rec.editor || !this.audioToolsEl || this.step !== 'audio') return;
+    const ed = this.rec.editor;
+    const hasSel = !!ed.sel;
+    this.audioToolsEl.replaceChildren(
+      this._btn(ed.playing ? '■ Stop' : '▶ Play', 'blue', () => (ed.playing ? ed.stop() : ed.play())),
+      this._btn('✂ Cut', 'white', () => ed.cutSelection(), { disabled: !hasSel, title: 'Remove the selected part' }),
+      this._btn('Keep only', 'white', () => ed.trimToSelection(), { disabled: !hasSel, title: 'Remove everything outside the selection' }),
+      this._btn('↶ Undo', 'white', () => ed.undo(), { disabled: !ed.history.length }),
+      this._btn('⏺ Re-record', 'white', () => this.record(), { disabled: this.captureMode() === 'tab' && !this.armed }),
+      MP.el('span', { className: 'mp-duration', text: `${ed.keptDuration().toFixed(1)}s` }),
+    );
+  }
+
+  /** Update the recording progress bar. */
+  _renderRecordingProgress() {
+    if (this.progressBar && this.recording) this.progressBar.style.width = `${Math.round(this.recording.progress * 100)}%`;
+  }
+
+  /** Step 3 body: every field with its new value; the sentence stays editable. */
+  _bodyPreview() {
+    const el = MP.el;
+    const p = this.preview;
+    let computed;
+    try {
+      computed = MP.anki.computeFields(this.note, this.settings, p.sentence, p.filename).all;
+    } catch (e) {
+      return [this._heading('Check your card'), el('div', { className: 'mp-banner mp-banner-red', text: e.message })];
+    }
+    const fields = Object.entries(computed).map(([name, value]) => {
       let body;
       if (name === this.settings.sentenceField) {
         body = el('textarea', {
-          className: 'mp-sentence-edit',
-          value: p.sentence,
-          rows: 3,
-          oninput: (e) => { p.sentence = e.target.value; },
+          className: 'mp-sentence-edit', value: p.sentence, rows: 2, oninput: (e) => { p.sentence = e.target.value; },
         });
       } else {
         body = el('div', { className: 'mp-field-body' });
-        const parts = value.split(/(\[sound:[^\]]+\])/);
-        for (const part of parts) {
+        for (const part of value.split(/(\[sound:[^\]]+\])/)) {
           const m = /^\[sound:([^\]]+)\]$/.exec(part);
           if (m) {
             const isNew = m[1] === p.filename;
-            body.append(el('button', {
-              className: `mp-sound${isNew ? ' mp-sound-new' : ''}`,
-              text: isNew ? '▶ new sentence clip' : `▶ ${m[1].length > 28 ? `${m[1].slice(0, 25)}…` : m[1]}`,
-              title: m[1],
-              onclick: () => this._playSound(m[1]),
+            body.append(this._btn(isNew ? '▶ Sentence audio' : '▶ Word audio', isNew ? 'blue' : 'white', () => this._playSound(m[1]), {
+              title: m[1], className: 'mp-sound',
             }));
           } else if (part.trim()) {
             body.append(MP.sanitizeHtml(part));
           }
         }
-        if (!value.trim()) body.append(el('span', { className: 'mp-empty-field', text: '(empty)' }));
+        if (!value.trim()) body.append(el('span', { className: 'mp-empty-field', text: 'empty' }));
       }
       return el('div', { className: 'mp-field' }, [el('div', { className: 'mp-field-name', text: name }), body]);
     });
-    this.previewEl.replaceChildren(
-      el('div', { className: 'mp-preview-head' }, [
-        el('span', { text: `Preview: ${MP.anki.noteLabel(this.note)}` }),
-        el('span', { className: 'mp-meta', text: `${this.note.modelName}` }),
+    return [this._heading('Check your card'), el('div', { className: 'mp-fields' }, fields)];
+  }
+
+  /** Done screen. */
+  _bodyDone() {
+    const el = MP.el;
+    return [el('div', { className: 'mp-done' }, [
+      el('div', { className: 'mp-done-check', text: '✓' }),
+      el('h2', { text: 'Card saved!' }),
+      el('p', { text: this.saved ? this.saved.label : '' }),
+    ])];
+  }
+
+  /** Footer buttons for the current step. */
+  _renderFooter() {
+    const el = MP.el;
+    const left = [];
+    const right = [];
+    switch (this.step) {
+      case 'select': {
+        const tracks = this.media.tracks.filter((t) => t.usable);
+        if (tracks.length) {
+          const select = el('select', { className: 'mp-track', title: 'Subtitles', onchange: (e) => this.loadTrack(e.target.value) },
+            tracks.map((t) => el('option', { value: t.id, text: t.label, selected: t.id === this.media.trackId })));
+          if (!this.media.trackId) select.prepend(el('option', { value: '', text: 'Choose subtitles…', selected: true }));
+          left.push(select);
+        }
+        right.push(this._btn('Confirm sentence', 'green', () => this._confirmSentence(), { disabled: !this.sel }));
+        break;
+      }
+      case 'card':
+        left.push(this._btn('Change sentence', 'white', () => { this.step = 'select'; this._render(); requestAnimationFrame(() => this._scrollToSel()); }));
+        right.push(this._btn('Continue', 'green', () => { this.step = 'audio'; this._render(); }, { disabled: !this.note }));
+        break;
+      case 'audio': {
+        const ok = this.rec && this.rec.editor && !this.recording && this.rec.selKey === this._selKey();
+        left.push(this._btn('Back', 'white', () => { if (this.rec && this.rec.editor) this.rec.editor.stop(); this.step = 'card'; this._render(); }, { disabled: !!this.recording }));
+        right.push(this._btn(this.busy === 'preparing' ? 'Preparing…' : 'Continue', 'green', () => this.openPreview(), { disabled: !ok || !!this.busy }));
+        break;
+      }
+      case 'preview':
+        left.push(this._btn('Back', 'white', () => { if (this.preview && this.preview.stop) this.preview.stop(); this.step = 'audio'; this._render(); }, { disabled: !!this.busy }));
+        right.push(this._btn(this.busy === 'saving' ? 'Saving…' : 'Save card', 'green', () => this.save(), { disabled: !!this.busy }));
+        break;
+      case 'done':
+        left.push(this._btn('Close', 'white', () => this.closeModal()));
+        right.push(this._btn('Keep watching ▶', 'green', () => this.keepWatching()));
+        break;
+      default:
+    }
+    this.footer.replaceChildren(el('div', { className: 'mp-footer-left' }, left), el('div', { className: 'mp-footer-right' }, right));
+  }
+
+  /** The "keep or delete the card?" dialog shown when closing mid-way. */
+  _renderDialog() {
+    if (this.dialog !== 'close' || !this.note) {
+      this.dialogEl.hidden = true;
+      this.dialogEl.replaceChildren();
+      return;
+    }
+    const el = MP.el;
+    this.dialogEl.replaceChildren(el('div', { className: 'mp-dialog' }, [
+      el('h3', { text: 'Keep the card?' }),
+      el('p', { text: `The card for ${MP.anki.noteLabel(this.note)} is already in Anki, but it doesn't have your sentence or audio yet.` }),
+      el('div', { className: 'mp-dialog-buttons' }, [
+        this._btn('Delete card', 'red', () => this._deleteAndClose()),
+        this._btn('Keep card', 'white', () => this.closeModal()),
       ]),
-      el('div', { className: 'mp-fields' }, fieldEls),
-      el('div', { className: 'mp-tools mp-preview-actions' }, [
-        el('button', { text: '← Back', onclick: () => this._closePreview() }),
-        el('button', { className: 'mp-primary', text: this.busy || '✓ Save to card', disabled: !!this.busy, onclick: () => this.approve() }),
-      ]),
-    );
-    this.previewEl.hidden = false;
+      this._btn('Go back', 'link', () => { this.dialog = null; this._renderDialog(); }),
+    ]));
+    this.dialogEl.hidden = false;
   }
 
   /** Show a short message. kind: 'info' | 'error' | 'ok'. */
@@ -966,19 +1073,12 @@ MP.App = class App {
     this._toastTimer = setTimeout(() => { this.toastEl.hidden = true; }, kind === 'error' ? 7000 : 3500);
   }
 
-  /** Update Anki connectivity indicator. */
-  setAnkiStatus(ok, error) {
-    if (this.ankiOk === ok && this.ankiError === (error || '')) return;
-    this.ankiOk = ok;
-    this.ankiError = error || '';
-    this._renderStatus();
-  }
-
   /** Apply changed settings. */
   onSettingsChanged(settings) {
     this.settings = settings;
     this._lastOverlayKey = null;
     this._lastPosKey = null;
-    this._renderAll();
+    this._updateNativeSubs();
+    if (this.open) this._render();
   }
 };

@@ -18,7 +18,6 @@ const MANAPUA_DEFAULTS = {
   overlayEnabled: true,
   hideNativeSubs: true,
   overlayScale: 1,
-  autoOpenOnNewCard: true,
 };
 
 /** Load settings from chrome.storage.sync, filling in defaults. */

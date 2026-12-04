@@ -56,7 +56,7 @@
   </label>
   <div class="hint">On some Windows PCs Netflix plays its audio outside Chrome, so tab audio records silence.
     Automatic detects this and records system audio instead (Chrome asks you to share your screen once per session).
-    YouTube always uses tab audio.</div>
+    YouTube always records straight from the video, with no prompts.</div>
 
   <h2>Subtitles</h2>
   <label>Subtitle language code <input type="text" id="subtitleLanguage"></label>
@@ -64,10 +64,9 @@
   <label>Show manapua subtitle overlay <input type="checkbox" id="overlayEnabled"></label>
   <label>Hide the site's own subtitles <input type="checkbox" id="hideNativeSubs"></label>
   <label>Overlay text size <input type="number" id="overlayScale" min="0.5" max="2.5" step="0.1"></label>
-  <label>Open panel when a new card appears <input type="checkbox" id="autoOpenOnNewCard"></label>
 
   <p><button id="save">Save</button><span id="saved"></span></p>
-  <p class="hint" style="margin-left:0">Shortcut: Alt+K opens the panel. Change it at chrome://extensions/shortcuts.</p>
+  <p class="hint" style="margin-left:0">Shortcut: Alt+K opens the mining popup. Change it at chrome://extensions/shortcuts.</p>
 
   <script src="shared/settings.js"></script>
   <script src="options.js"></script>

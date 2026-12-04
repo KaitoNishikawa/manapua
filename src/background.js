@@ -87,11 +87,14 @@ chrome.action.onClicked.addListener(async (tab) => {
   let armed = false;
   let wasArmed = false;
   let armError = null;
-  try {
-    ({ wasArmed } = await armTab(tab.id));
-    armed = true;
-  } catch (e) {
-    armError = String(e.message || e);
+  // YouTube records straight from the <video> element, so only Netflix needs tab capture.
+  if (/^https:\/\/www\.netflix\.com\//.test(tab.url || '')) {
+    try {
+      ({ wasArmed } = await armTab(tab.id));
+      armed = true;
+    } catch (e) {
+      armError = String(e.message || e);
+    }
   }
   chrome.tabs.sendMessage(tab.id, { type: 'action-clicked', armed, wasArmed, armError }).catch(() => {});
 });
