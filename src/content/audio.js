@@ -56,6 +56,7 @@ MP.AudioEditor = class AudioEditor {
     this.onChange = onChange;
     this.removed = [];
     this.history = [];
+    this.future = [];
     this.sel = null;
     this.playhead = null;
     this.sources = [];
@@ -107,10 +108,11 @@ MP.AudioEditor = class AudioEditor {
     });
   }
 
-  /** Save the current cut list for undo. */
+  /** Save the current cut list for undo (a new edit clears the redo stack). */
   _snapshot() {
     this.history.push(this.removed.map((iv) => iv.slice()));
     if (this.history.length > 50) this.history.shift();
+    this.future = [];
   }
 
   /** Kept (not removed) segments of the recording, in order. */
@@ -149,7 +151,7 @@ MP.AudioEditor = class AudioEditor {
   }
 
   /** Trim to the subtitle timings plus a small margin, discarding the recording padding. */
-  fitToSubtitles(marginBefore = 0.25, marginAfter = 0.4) {
+  fitToSubtitles(marginBefore = 0.15, marginAfter = 0.25) {
     if (!this.spans.length) return;
     const a = Math.min(...this.spans.map((s) => s.start)) - marginBefore;
     const b = Math.max(...this.spans.map((s) => s.end)) + marginAfter;
@@ -162,7 +164,16 @@ MP.AudioEditor = class AudioEditor {
   /** Undo the last edit. */
   undo() {
     if (!this.history.length) return;
+    this.future.push(this.removed);
     this.removed = this.history.pop();
+    this._changed();
+  }
+
+  /** Redo the last undone edit. */
+  redo() {
+    if (!this.future.length) return;
+    this.history.push(this.removed);
+    this.removed = this.future.pop();
     this._changed();
   }
 

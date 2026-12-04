@@ -41,10 +41,16 @@ MP.recordRange = async function recordRange(adapter, t0, t1, onProgress = () => 
   }
 
   let started = false;
+  // Progress runs from where playback starts (including the unrecorded lead-in before t0), so the bar
+  // moves as soon as audio is audible.
+  const playStart = Math.min(adapter.getVideo().currentTime, t0);
+  /** Report progress for the current playback position. */
+  const report = (v) => onProgress(Math.max(0, Math.min(1, (v.currentTime - playStart) / Math.max(0.1, t1 - playStart))));
   try {
     await adapter.play();
     const reached = await MP.waitUntil(() => {
       const v = adapter.getVideo();
+      if (v) report(v);
       return v && v.currentTime >= t0 - 0.02;
     }, 20000, 10);
     if (!reached) throw new Error('Playback did not reach the start of the clip (buffering?). Try again.');
@@ -62,7 +68,7 @@ MP.recordRange = async function recordRange(adapter, t0, t1, onProgress = () => 
     const done = await MP.waitUntil(() => {
       const v = adapter.getVideo();
       if (!v) return false;
-      onProgress(Math.min(1, (v.currentTime - mediaStart) / Math.max(0.1, t1 - mediaStart)));
+      report(v);
       return v.currentTime >= t1 || v.ended;
     }, (t1 - t0) * 1000 + 30000, 30);
     video.removeEventListener('waiting', onWaiting);

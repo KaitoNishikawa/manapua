@@ -19,12 +19,14 @@ A Chrome extension for sentence mining Japanese from **Netflix** and **YouTube**
 ## Workflow
 
 1. Watch with manapua's subtitles. Shift+hover any word for a Yomitan definition without leaving the video.
-2. When you want a word, click the green **Mine** button on the video, or press **Alt+K**. The button shows while the video is paused or the cursor is moving. The video pauses and the popup opens.
+2. When you want a word, click the green **Mine** button on the video, or press **Alt+K**. The button appears and fades with the player's own controls. The video pauses and the popup opens.
 3. **Select the sentence.** The line you Shift-hovered (or the line at the playhead) is pre-selected. Drag the blue handles to grow or shrink the selection, or tap a line to select it. Click **Confirm sentence**.
 4. **Make the card.** The popup shows only your sentence. Shift+hover the word and click **＋** in Yomitan. manapua spots the new card in deck `yomi`. Click **Continue**.
-5. **Record.** Click the red button. The video jumps back and plays the lines (whole subtitles, plus 1.5 s on each side) while manapua records them, then plays the clip back.
-   - Click the waveform to play from that point.
+5. **Record.** Click the red button. The video jumps back and plays the lines (whole subtitles, plus 0.5 s on each side) while manapua records them.
+   - Click the waveform to play from that point. **Space** plays and stops.
    - Drag across the waveform to select a part, then **✂ Cut** it or **Keep only** that part.
+   - **Trim to sentence** cuts the padding down to the subtitle timing.
+   - **Ctrl+Z** undoes and **Ctrl+Shift+Z** (or Ctrl+Y) redoes.
 6. **Check your card.** Every field is shown with its new value, and the sentence is still editable. Click **Save card**, then **Keep watching ▶**.
 
 If you close the popup after making the card, manapua asks whether to keep or delete it.
@@ -38,7 +40,7 @@ If you close the popup after making the card, manapua asks whether to keep or de
 1. The first time you click Record in a browsing session, Chrome asks what to share.
 2. Choose **Entire screen** and turn on **Share system audio**.
 
-The share stays on until you stop it from Chrome's sharing bar or **Stop screen sharing** in the Record step. Anything else playing on the PC during a recording ends up in the clip. You can force either source for Netflix in Options.
+The share stays on until you stop it from Chrome's sharing bar or the **Sharing screen · Stop** pill at the top of the popup. Anything else playing on the PC during a recording ends up in the clip. You can force either source for Netflix in Options.
 
 ## What gets written to the card
 

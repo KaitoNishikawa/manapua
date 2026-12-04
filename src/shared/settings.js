@@ -9,8 +9,8 @@ const MANAPUA_DEFAULTS = {
   sentenceField: 'sentence',
   audioField: 'audio',
   audioMode: 'append', // 'append' = after Yomitan's word audio, 'replace' = overwrite the field
-  padBefore: 1.5,
-  padAfter: 1.5,
+  padBefore: 0.5,
+  padAfter: 0.5,
   mp3Bitrate: 128,
   netflixCapture: 'auto', // 'auto' = system audio only when Netflix plays via Media Foundation; 'tab' | 'system' to force
   subtitleLanguage: 'ja',

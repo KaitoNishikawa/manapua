@@ -6,8 +6,13 @@
 'use strict';
 
 const MP_HOVER_TTL = 120000; // a Shift-hovered overlay line counts as "the word's line" for 2 minutes
-const MP_FAB_IDLE = 3000; // the Mine button hides this long after the cursor stops moving
-const MP_PROGRESS = { select: 0.12, card: 0.33, audio: 0.66, preview: 0.9, done: 1 };
+const MP_FAB_IDLE = 2500; // fallback only: hide the Mine button this long after the cursor stops moving
+/** The three user-facing steps and which internal steps belong to each. */
+const MP_STAGES = [
+  { label: 'Sentence', steps: ['select', 'card'] },
+  { label: 'Audio', steps: ['audio'] },
+  { label: 'Card', steps: ['preview'] },
+];
 
 /** Remove dangerous markup from Anki field HTML and return a DocumentFragment for preview. */
 MP.sanitizeHtml = function sanitizeHtml(html) {
@@ -85,14 +90,16 @@ MP.App = class App {
       el('span', { className: 'mp-fab-plus', text: '+' }), 'Mine',
     ]);
 
-    this.progressFill = el('div', { className: 'mp-progress-fill' });
+    this.stepper = el('div', { className: 'mp-stepper' });
+    this.sharePill = el('div', { className: 'mp-share-pill', hidden: true });
     this.body = el('div', { className: 'mp-body' });
     this.footer = el('div', { className: 'mp-footer' });
     this.dialogEl = el('div', { className: 'mp-dialog-wrap', hidden: true });
     this.modal = el('div', { className: 'mp-modal' }, [
       el('div', { className: 'mp-top' }, [
         el('button', { className: 'mp-icon-btn', title: 'Close (Esc)', text: '✕', onclick: () => this.requestClose() }),
-        el('div', { className: 'mp-progress' }, [this.progressFill]),
+        this.stepper,
+        this.sharePill,
         el('button', { className: 'mp-icon-btn', title: 'Settings', text: '⚙', onclick: () => MP.bg('open-options').catch(() => {}) }),
       ]),
       this.body,
@@ -132,6 +139,7 @@ MP.App = class App {
     document.addEventListener('keydown', (e) => {
       if (!this.open) return;
       if (e.key === 'Escape') { e.stopPropagation(); this._onEscape(); return; }
+      if (this._audioShortcut(e)) { e.preventDefault(); e.stopPropagation(); return; }
       if (['Shift', 'Control', 'Alt', 'Meta'].includes(e.key) || this.root.contains(e.target)) return;
       e.stopPropagation();
     }, true);
@@ -143,6 +151,33 @@ MP.App = class App {
       const host = e.target.closest && e.target.closest('[data-cue]');
       if (host) this.hover = { i: +host.dataset.cue, at: Date.now() };
     });
+  }
+
+  /**
+   * Audio-step shortcuts: Space plays/stops, Ctrl+Z undoes, Ctrl+Shift+Z or Ctrl+Y redoes (Cmd on Mac).
+   * Returns true if the key was handled.
+   */
+  _audioShortcut(e) {
+    if (this.step !== 'audio' || this.dialog || !this.rec || !this.rec.editor || this.recording) return false;
+    const t = e.target;
+    if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return false;
+    const ed = this.rec.editor;
+    const mod = e.ctrlKey || e.metaKey;
+    const key = e.key.toLowerCase();
+    if (e.key === ' ' && !mod && !e.altKey) {
+      if (ed.playing) ed.stop(); else ed.play();
+      if (document.activeElement && this.root.contains(document.activeElement)) document.activeElement.blur();
+      return true;
+    }
+    if (mod && !e.altKey && key === 'z') {
+      if (e.shiftKey) ed.redo(); else ed.undo();
+      return true;
+    }
+    if (mod && !e.altKey && !e.shiftKey && key === 'y') {
+      ed.redo();
+      return true;
+    }
+    return false;
   }
 
   /** Move the root into the fullscreen element (only it and its descendants are visible in fullscreen). */
@@ -343,13 +378,29 @@ MP.App = class App {
 
   // ============================================================ Per-frame: overlay + Mine button
 
+  /**
+   * Whether the player's own controls are showing, and the top of its progress bar. Polled at most every
+   * 100 ms. Before the controls have ever been detected on this page (unknown markup), falls back to a
+   * cursor-idle timer.
+   */
+  _controls() {
+    const now = Date.now();
+    if (this._ctrlCache && now - this._ctrlCache.at < 100) return this._ctrlCache;
+    const c = this.adapter.controls();
+    if (c.found) this._controlsSeen = true;
+    const visible = this._controlsSeen ? c.visible : now - this.lastMove < MP_FAB_IDLE;
+    this._ctrlCache = { at: now, visible, top: visible ? c.top : null };
+    return this._ctrlCache;
+  }
+
   /** Animation loop: overlay subtitles and the Mine button. */
   _tick() {
     requestAnimationFrame(this._tick);
     const video = this.adapter.getVideo();
     const onPage = !!video && this.adapter.isWatchPage();
+    const controls = onPage ? this._controls() : { visible: false, top: null };
 
-    const showFab = onPage && !this.open && (video.paused || Date.now() - this.lastMove < MP_FAB_IDLE);
+    const showFab = onPage && !this.open && controls.visible;
     if (showFab !== this._fabShown) {
       this._fabShown = showFab;
       this.fab.classList.toggle('mp-visible', showFab);
@@ -367,21 +418,28 @@ MP.App = class App {
           cues[i].lines.map((line) => MP.el('div', { className: 'mp-ov-line', text: line })))));
       }
     }
-    if (onPage) this._positionOnVideo(video);
+    if (onPage) this._positionOnVideo(video, controls);
   }
 
-  /** Place the overlay near the bottom of the video and the Mine button at its lower right. */
-  _positionOnVideo(video) {
+  /**
+   * Place the overlay near the bottom of the video (lifted above the player's progress bar while the
+   * controls are showing, like the site's own subtitles) and the Mine button at the video's lower right.
+   */
+  _positionOnVideo(video, controls) {
     const r = video.getBoundingClientRect();
     const fontPx = Math.max(16, r.height * 0.048 * (this.settings.overlayScale || 1));
-    const k = `${r.left}|${r.right}|${r.bottom}|${r.height}|${fontPx}`;
+    let bottom = Math.max(0, window.innerHeight - r.bottom + r.height * 0.09);
+    if (controls.visible && controls.top !== null) {
+      bottom = Math.max(bottom, window.innerHeight - controls.top + r.height * 0.03);
+    }
+    const k = `${r.left}|${r.right}|${r.bottom}|${r.height}|${fontPx}|${Math.round(bottom)}`;
     if (k === this._lastPosKey) return;
     this._lastPosKey = k;
     const left = Math.max(0, r.left);
     const s = this.overlay.style;
     s.left = `${left}px`;
     s.width = `${Math.max(100, r.right - left)}px`;
-    s.bottom = `${Math.max(0, window.innerHeight - r.bottom + r.height * 0.09)}px`;
+    s.bottom = `${Math.round(bottom)}px`;
     s.fontSize = `${fontPx}px`;
     const f = this.fab.style;
     f.right = `${Math.max(12, window.innerWidth - r.right + 28)}px`;
@@ -533,29 +591,71 @@ MP.App = class App {
     return handle;
   }
 
-  /** Transcript position {i, o} (caret between characters) nearest a client point, or null. */
-  _caretAt(x, y) {
+  /** The transcript text span vertically nearest a client y (binary search over rows). */
+  _spanNearY(y) {
+    const rows = this.rows;
+    if (!rows.length) return null;
+    let lo = 0;
+    let hi = rows.length - 1;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (rows[mid].getBoundingClientRect().bottom < y) lo = mid + 1; else hi = mid;
+    }
+    const dist = (i) => {
+      const r = rows[i].getBoundingClientRect();
+      return y < r.top ? r.top - y : y > r.bottom ? y - r.bottom : 0;
+    };
+    const i = lo > 0 && dist(lo - 1) < dist(lo) ? lo - 1 : lo;
+    return rows[i].firstChild;
+  }
+
+  /**
+   * Transcript position {i, o} (caret between characters) for a drag point, or null.
+   * Vertical position is resolved to a visual text line first, with hysteresis: the handle stays on its
+   * current line until the pointer is clearly over another one. That avoids flicker when the pointer sits
+   * in the gap between two lines.
+   */
+  _caretAt(x, y, which) {
     const tr = this.transcript.getBoundingClientRect();
+    const lr = this.lines.getBoundingClientRect();
     y = Math.min(Math.max(y, tr.top + 2), tr.bottom - 2);
-    const r = document.caretRangeFromPoint(x, y);
+    x = Math.min(Math.max(x, lr.left + 1), lr.right - 1);
+
+    const cur = this._edgeRect(which);
+    const slack = cur.height * 0.75;
+    let lineY;
+    if (y >= cur.top - slack && y <= cur.bottom + slack) {
+      lineY = cur.top + cur.height / 2;
+    } else {
+      const span = this._spanNearY(y);
+      if (!span) return null;
+      let best = null;
+      let bestDist = Infinity;
+      for (const r of span.getClientRects()) { // one rect per wrapped visual line
+        const d = y < r.top ? r.top - y : y > r.bottom ? y - r.bottom : 0;
+        if (d < bestDist) { bestDist = d; best = r; }
+      }
+      if (!best) return null;
+      lineY = best.top + best.height / 2;
+    }
+
+    const r = document.caretRangeFromPoint(x, lineY);
     if (r && r.startContainer.nodeType === Node.TEXT_NODE) {
       const span = r.startContainer.parentElement;
       if (span && span.classList.contains('mp-text') && this.lines.contains(span)) {
         return { i: +span.dataset.cue, o: r.startOffset };
       }
     }
-    const lr = this.lines.getBoundingClientRect();
-    const row = document.elementsFromPoint(lr.left + lr.width / 2, y).find((n) => n.classList && n.classList.contains('mp-row'));
-    if (!row) return null;
-    const span = row.firstChild;
+    const span = this._spanNearY(lineY);
+    if (!span) return null;
     const sr = span.getBoundingClientRect();
-    return { i: +row.dataset.cue, o: x < sr.left + sr.width / 2 ? 0 : span.textContent.length };
+    return { i: +span.dataset.cue, o: x < sr.left + sr.width / 2 ? 0 : span.textContent.length };
   }
 
   /** Move the dragged handle to the caret under the (offset) pointer, keeping start before end. */
   _dragUpdate() {
     const d = this.drag;
-    const pos = this._caretAt(d.x + d.dx, d.y + d.dy);
+    const pos = this._caretAt(d.x + d.dx, d.y + d.dy, d.which);
     if (!pos) return;
     const cues = this.media.cues;
     const len = (i) => cues[i].text.length;
@@ -615,18 +715,6 @@ MP.App = class App {
       const info = await MP.anki.noteInfo(noteId);
       if (!info) return;
       this.note = info;
-      this._render();
-    } catch (e) {
-      this.toast(e.message, 'error');
-    }
-  }
-
-  /** Target the most recently added note in the watched deck. */
-  async useLastCard() {
-    try {
-      const id = await MP.anki.latestNoteId(this.settings.watchDeck, 7);
-      if (!id) { this.toast(`No cards were added to "${this.settings.watchDeck}" in the last 7 days.`, 'error'); return; }
-      this.note = await MP.anki.noteInfo(id);
       this._render();
     } catch (e) {
       this.toast(e.message, 'error');
@@ -698,7 +786,6 @@ MP.App = class App {
       });
       this._render();
       for (const w of r.warnings) this.toast(w);
-      this.rec.editor.play();
     } catch (err) {
       this.recording = null;
       this._render();
@@ -817,10 +904,41 @@ MP.App = class App {
     return MP.el('button', { className: `mp-btn mp-btn-${kind} ${className}`, text, onclick, disabled, title: title || undefined });
   }
 
-  /** Re-render the progress bar, current step body and footer. */
+  /** Step indicator: "1 Sentence — 2 Audio — 3 Card", with finished steps ticked. */
+  _renderStepper() {
+    const el = MP.el;
+    const current = this.step === 'done' ? MP_STAGES.length : MP_STAGES.findIndex((s) => s.steps.includes(this.step));
+    const items = [];
+    MP_STAGES.forEach((stage, i) => {
+      const state = i < current ? 'done' : i === current ? 'current' : 'todo';
+      if (i > 0) items.push(el('div', { className: `mp-stepper-line${i <= current ? ' mp-filled' : ''}` }));
+      items.push(el('div', { className: `mp-stepper-item mp-${state}` }, [
+        el('span', { className: 'mp-stepper-num', text: state === 'done' ? '✓' : String(i + 1) }),
+        el('span', { className: 'mp-stepper-label', text: stage.label }),
+      ]));
+    });
+    this.stepper.replaceChildren(...items);
+  }
+
+  /** "Sharing screen · Stop" pill, shown whenever a system-audio share is running. */
+  _renderSharePill() {
+    const live = MP.capture.systemLive();
+    this.sharePill.hidden = !live;
+    if (live && !this.sharePill.firstChild) {
+      this.sharePill.append(
+        MP.el('span', { className: 'mp-share-dot' }),
+        'Sharing screen',
+        this._btn('Stop', 'link', () => { MP.capture.releaseSystem(); this.toast('Screen sharing stopped.'); }),
+      );
+    }
+    if (!live) this.sharePill.replaceChildren();
+  }
+
+  /** Re-render the step indicator, current step body and footer. */
   _render() {
     if (!this.open) return;
-    this.progressFill.style.width = `${Math.round(MP_PROGRESS[this.step] * 100)}%`;
+    this._renderStepper();
+    this._renderSharePill();
     const scroll = this.transcript.scrollTop;
     const renderers = {
       select: () => this._bodySelect(),
@@ -891,7 +1009,6 @@ MP.App = class App {
           el('span', { className: 'mp-dots' }, [el('i'), el('i'), el('i')]), 'Waiting for your card',
         ]));
       }
-      parts.push(this._btn('Use the last card I added instead', 'link', () => this.useLastCard()));
     }
     return parts;
   }
@@ -929,11 +1046,8 @@ MP.App = class App {
       parts.push(this.rec.canvas);
       this.audioToolsEl = el('div', { className: 'mp-tools' });
       parts.push(this.audioToolsEl);
-      parts.push(el('div', { className: 'mp-hint', text: 'Click the waveform to play from there. Drag across it to select a part.' }));
+      parts.push(el('div', { className: 'mp-hint', text: 'Click the waveform to play from there. Drag across it to select a part. Space plays and stops.' }));
       if (stale) parts.push(el('div', { className: 'mp-banner mp-banner-yellow', text: 'Your sentence changed since this recording. Record it again.' }));
-    }
-    if (mode === 'system' && MP.capture.systemLive()) {
-      parts.push(this._btn('Stop screen sharing', 'link', () => { MP.capture.releaseSystem(); this.toast('Screen sharing stopped.'); }));
     }
     return parts;
   }
@@ -944,10 +1058,12 @@ MP.App = class App {
     const ed = this.rec.editor;
     const hasSel = !!ed.sel;
     this.audioToolsEl.replaceChildren(
-      this._btn(ed.playing ? '■ Stop' : '▶ Play', 'blue', () => (ed.playing ? ed.stop() : ed.play())),
+      this._btn(ed.playing ? '■ Stop' : '▶ Play', 'blue', () => (ed.playing ? ed.stop() : ed.play()), { title: 'Play / stop (Space)' }),
       this._btn('✂ Cut', 'white', () => ed.cutSelection(), { disabled: !hasSel, title: 'Remove the selected part' }),
       this._btn('Keep only', 'white', () => ed.trimToSelection(), { disabled: !hasSel, title: 'Remove everything outside the selection' }),
-      this._btn('↶ Undo', 'white', () => ed.undo(), { disabled: !ed.history.length }),
+      this._btn('Trim to sentence', 'white', () => ed.fitToSubtitles(), { title: 'Cut the padding down to the subtitle timing' }),
+      this._btn('↶ Undo', 'white', () => ed.undo(), { disabled: !ed.history.length, title: 'Undo (Ctrl+Z)' }),
+      this._btn('↷ Redo', 'white', () => ed.redo(), { disabled: !ed.future.length, title: 'Redo (Ctrl+Shift+Z)' }),
       this._btn('⏺ Re-record', 'white', () => this.record(), { disabled: this.captureMode() === 'tab' && !this.armed }),
       MP.el('span', { className: 'mp-duration', text: `${ed.keptDuration().toFixed(1)}s` }),
     );
