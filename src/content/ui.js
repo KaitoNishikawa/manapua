@@ -657,6 +657,7 @@ MP.App = class App {
         stop: null,
       };
       MP.anki.computeFields(fresh, this.settings, this.preview.sentence, this.preview.filename); // validate field names
+      this.busy = ''; // clear before drawing, or the preview's Save button renders disabled with this text
       this._renderPreview();
     } catch (e) {
       this.preview = null;
