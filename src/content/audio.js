@@ -57,6 +57,7 @@ MP.AudioEditor = class AudioEditor {
     this.removed = [];
     this.history = [];
     this.future = [];
+    this.cursor = 0; // paused position (recording time)
     this.sel = null;
     this.playhead = null;
     this.sources = [];
@@ -92,15 +93,23 @@ MP.AudioEditor = class AudioEditor {
       if (!dragging && Math.abs(x - downX) > 3) dragging = true;
       if (dragging) {
         const t = this._timeAtX(x);
-        this.sel = [Math.min(downT, t), Math.max(downT, t)];
+        let [a, b] = [Math.min(downT, t), Math.max(downT, t)];
+        // Snap to the clip's start/end when within a few pixels, so "cut everything before/after here"
+        // really reaches the edge.
+        const snap = (8 / (c.clientWidth || 400)) * this.dur;
+        if (a < snap) a = 0;
+        if (this.dur - b < snap) b = this.dur;
+        this.sel = [a, b];
         this.draw();
       }
     });
     c.addEventListener('pointerup', () => {
       if (downX === null) return;
       if (!dragging) {
+        // Scrub: jump there, and keep playing only if it was already playing.
         this.sel = null;
-        this.play({ from: downT });
+        if (this.playing) this.play({ from: downT });
+        else this.cursor = downT;
       }
       downX = null;
       this.draw();
@@ -150,8 +159,8 @@ MP.AudioEditor = class AudioEditor {
     this._changed();
   }
 
-  /** Trim to the subtitle timings plus a small margin, discarding the recording padding. */
-  fitToSubtitles(marginBefore = 0.15, marginAfter = 0.25) {
+  /** Trim exactly to the subtitle timings (first band start to last band end), discarding the recording padding. */
+  fitToSubtitles(marginBefore = 0, marginAfter = 0) {
     if (!this.spans.length) return;
     const a = Math.min(...this.spans.map((s) => s.start)) - marginBefore;
     const b = Math.max(...this.spans.map((s) => s.end)) + marginAfter;
@@ -193,12 +202,18 @@ MP.AudioEditor = class AudioEditor {
     this.onChange();
   }
 
-  /** Play the edited clip (or only the selection), optionally starting from a recording time. */
-  play({ from = 0, selectionOnly = false } = {}) {
+  /**
+   * Play the edited clip (or only the selection). Starts from `from` if given, else from the paused
+   * position (the cursor), restarting from the beginning if nothing is left after the cursor.
+   */
+  play({ from, selectionOnly = false } = {}) {
     this.stop();
     const ctx = MP.audioCtx();
-    let segs = selectionOnly && this.sel ? [this.sel] : this.keptSegments();
-    segs = segs.map(([a, b]) => [Math.max(a, from), b]).filter(([a, b]) => b - a > MP_MIN_SEG);
+    const base = selectionOnly && this.sel ? [this.sel] : this.keptSegments();
+    /** Segments clipped to start at time t. */
+    const after = (t) => base.map(([a, b]) => [Math.max(a, t), b]).filter(([a, b]) => b - a > MP_MIN_SEG);
+    let segs = after(from !== undefined ? from : this.cursor);
+    if (!segs.length && from === undefined) segs = after(0);
     let when = ctx.currentTime + 0.05;
     this.timeline = [];
     for (const [a, b] of segs) {
@@ -226,9 +241,10 @@ MP.AudioEditor = class AudioEditor {
     return this.sources.length > 0;
   }
 
-  /** Stop playback. */
+  /** Stop (pause) playback; the cursor stays where it stopped so the next play resumes there. */
   stop() {
     const wasPlaying = this.sources.length > 0;
+    if (wasPlaying && this.playhead !== null) this.cursor = this.playhead;
     for (const s of this.sources) { try { s.stop(); } catch (e) { /* not started */ } }
     this.sources = [];
     this.timeline = [];
@@ -241,7 +257,12 @@ MP.AudioEditor = class AudioEditor {
   /** Animate the playhead during playback. */
   _tick() {
     const now = MP.audioCtx().currentTime;
-    if (now >= this._endAt) { this.stop(); return; }
+    if (now >= this._endAt) {
+      this.stop();
+      this.cursor = 0; // finished: the next play starts from the beginning
+      this.draw();
+      return;
+    }
     const seg = this.timeline.find((s) => now >= s.when && now < s.when + (s.b - s.a));
     this.playhead = seg ? seg.a + (now - seg.when) : null;
     this.draw();
@@ -323,16 +344,26 @@ MP.AudioEditor = class AudioEditor {
     }
 
     if (this.sel) {
+      const x0 = xOf(this.sel[0]);
+      const x1 = xOf(this.sel[1]);
       g.fillStyle = 'rgba(28, 176, 246, 0.16)';
-      g.fillRect(xOf(this.sel[0]), 0, xOf(this.sel[1]) - xOf(this.sel[0]), H);
-      g.strokeStyle = '#1899d6';
-      g.lineWidth = 2 * dpr;
-      g.strokeRect(xOf(this.sel[0]) + dpr, dpr, xOf(this.sel[1]) - xOf(this.sel[0]) - 2 * dpr, H - 2 * dpr);
+      g.fillRect(x0, 0, x1 - x0, H);
+      // Outline the selection's left/right edges only where they're inside the clip; a side that touches
+      // the clip's start/end runs flush into the container border instead of leaving a visible gap.
+      g.fillStyle = '#1899d6';
+      const w = 2 * dpr;
+      if (this.sel[0] > 0) g.fillRect(x0, 0, w, H);
+      if (this.sel[1] < this.dur) g.fillRect(x1 - w, 0, w, H);
+      g.fillRect(x0, 0, x1 - x0, w);
+      g.fillRect(x0, H - w, x1 - x0, w);
     }
 
     if (this.playhead !== null) {
       g.fillStyle = '#4b4b4b';
-      g.fillRect(xOf(this.playhead), 0, Math.max(1, dpr), H);
+      g.fillRect(xOf(this.playhead), 0, Math.max(1, 2 * dpr), H);
+    } else if (this.cursor > 0) {
+      g.fillStyle = 'rgba(75, 75, 75, 0.55)';
+      g.fillRect(xOf(this.cursor), 0, Math.max(1, 2 * dpr), H);
     }
   }
 

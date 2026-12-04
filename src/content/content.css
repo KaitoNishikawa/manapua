@@ -122,6 +122,7 @@ html.mp-hide-native .ytp-caption-window-container {
   border-radius: 24px;
   box-shadow: 0 20px 60px rgba(0, 0, 0, 0.45);
   overflow: hidden;
+  outline: none;
 }
 
 .mp-top {
@@ -566,7 +567,7 @@ canvas.mp-wave {
   flex-direction: column;
 }
 .mp-dialog h3 { margin: 0 0 8px; font-size: 22px; font-weight: 800; }
-.mp-dialog p { margin: 0 0 18px; color: var(--mp-muted); }
+.mp-dialog p { margin: 0 0 18px; color: var(--mp-muted); overflow-wrap: anywhere; }
 .mp-dialog-buttons { display: flex; gap: 12px; margin-bottom: 8px; }
 .mp-dialog-buttons .mp-btn { flex: 1; }
 #mp-root .mp-dialog .mp-btn-link { align-self: center; }

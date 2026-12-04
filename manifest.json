@@ -40,6 +40,11 @@
     },
     {
       "matches": ["https://www.netflix.com/*", "https://www.youtube.com/*"],
+      "js": ["src/content/early.js"],
+      "run_at": "document_start"
+    },
+    {
+      "matches": ["https://www.netflix.com/*", "https://www.youtube.com/*"],
       "js": [
         "vendor/lame.min.js",
         "src/shared/settings.js",

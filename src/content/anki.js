@@ -27,13 +27,30 @@ MP.anki.noteInfo = async function noteInfo(id) {
   return info && info.noteId ? info : null;
 };
 
-/** Plain-text label for a note: first field (tags stripped) plus reading if there is one. */
-MP.anki.noteLabel = function noteLabel(info) {
-  const strip = (h) => new DOMParser().parseFromString(`<body>${h}</body>`, 'text/html').body.textContent.trim();
+/**
+ * Short plain-text label for a note: first field plus its reading, e.g. 顔（かお）. [sound:…] tags and HTML
+ * are stripped, furigana (<ruby>顔<rt>かお</rt></ruby>) is read as its reading, and long labels end in "…".
+ */
+MP.anki.noteLabel = function noteLabel(info, maxLength = 28) {
+  /** Parse field HTML (minus sound tags) into a detached body element. */
+  const toBody = (h) => new DOMParser().parseFromString(`<body>${h.replace(/\[sound:[^\]]*\]/g, '')}</body>`, 'text/html').body;
   const fields = Object.entries(info.fields).sort((a, b) => a[1].order - b[1].order);
-  const first = fields.length ? strip(fields[0][1].value) : `note ${info.noteId}`;
-  const reading = info.fields.reading ? strip(info.fields.reading.value) : '';
-  return reading && reading !== first ? `${first}（${reading}）` : first;
+  const firstBody = fields.length ? toBody(fields[0][1].value) : null;
+  if (firstBody) firstBody.querySelectorAll('rt, rp').forEach((n) => n.remove());
+  const first = firstBody ? firstBody.textContent.trim() : `note ${info.noteId}`;
+  let reading = '';
+  if (info.fields.reading) {
+    const body = toBody(info.fields.reading.value);
+    for (const ruby of body.querySelectorAll('ruby')) {
+      const rt = ruby.querySelector('rt');
+      if (rt) ruby.replaceWith(rt.textContent);
+    }
+    body.querySelectorAll('rp').forEach((n) => n.remove());
+    reading = body.textContent.trim();
+  }
+  let label = reading && reading !== first ? `${first}（${reading}）` : first;
+  if (label.length > maxLength) label = `${label.slice(0, maxLength - 1)}…`;
+  return label;
 };
 
 /**
@@ -49,7 +66,7 @@ MP.anki.computeFields = function computeFields(info, settings, sentence, filenam
   }
   const fields = {};
   if (settings.sentenceField) fields[settings.sentenceField] = MP.escapeHtml(sentence);
-  if (settings.audioField) {
+  if (settings.audioField && filename) { // no filename = audio step skipped; leave the audio field alone
     const current = info.fields[settings.audioField].value;
     const withoutOld = current.replace(/\[sound:manapua_[^\]]*\]/g, '');
     fields[settings.audioField] = settings.audioMode === 'replace' ? `[sound:${filename}]` : `${withoutOld}[sound:${filename}]`;
@@ -61,12 +78,15 @@ MP.anki.computeFields = function computeFields(info, settings, sentence, filenam
   return { fields, all };
 };
 
-/** Upload the clip and write the sentence/audio fields. Re-reads the note first so concurrent edits aren't lost. */
+/**
+ * Upload the clip (if any) and write the sentence/audio fields. Re-reads the note first so concurrent edits
+ * aren't lost. Pass filename/mp3Bytes as null when the audio step was skipped.
+ */
 MP.anki.applyToNote = async function applyToNote(noteId, settings, sentence, filename, mp3Bytes) {
   const fresh = await MP.anki.noteInfo(noteId);
   if (!fresh) throw new Error('That card no longer exists in Anki.');
   const { fields } = MP.anki.computeFields(fresh, settings, sentence, filename);
-  await MP.anki.invoke('storeMediaFile', { filename, data: MP.bytesToBase64(mp3Bytes) });
+  if (filename && mp3Bytes) await MP.anki.invoke('storeMediaFile', { filename, data: MP.bytesToBase64(mp3Bytes) });
   await MP.anki.invoke('updateNoteFields', { note: { id: noteId, fields } });
   return fresh;
 };

@@ -95,7 +95,7 @@ MP.App = class App {
     this.body = el('div', { className: 'mp-body' });
     this.footer = el('div', { className: 'mp-footer' });
     this.dialogEl = el('div', { className: 'mp-dialog-wrap', hidden: true });
-    this.modal = el('div', { className: 'mp-modal' }, [
+    this.modal = el('div', { className: 'mp-modal', tabIndex: -1 }, [
       el('div', { className: 'mp-top' }, [
         el('button', { className: 'mp-icon-btn', title: 'Close (Esc)', text: '✕', onclick: () => this.requestClose() }),
         this.stepper,
@@ -134,15 +134,17 @@ MP.App = class App {
     for (const type of ['keydown', 'keyup', 'keypress', 'click', 'dblclick', 'mouseup', 'pointerup', 'wheel']) {
       this.root.addEventListener(type, (e) => e.stopPropagation());
     }
-    // While the popup is open, keep the player's keyboard shortcuts (space, arrows, f…) from firing.
-    // Modifier keys pass through so Yomitan's Shift scanning keeps working.
-    document.addEventListener('keydown', (e) => {
+    // While the popup is open, handle our shortcuts and keep the player's (space, arrows, f…) from firing.
+    // Called from early.js's window capture listener, which runs before the site's own key listeners.
+    // Modifier keys pass through so Yomitan's Shift scanning keeps working; typing in our fields still works
+    // because stopping propagation doesn't block the default action.
+    globalThis.manapuaKeyHandler = (e) => {
       if (!this.open) return;
-      if (e.key === 'Escape') { e.stopPropagation(); this._onEscape(); return; }
-      if (this._audioShortcut(e)) { e.preventDefault(); e.stopPropagation(); return; }
-      if (['Shift', 'Control', 'Alt', 'Meta'].includes(e.key) || this.root.contains(e.target)) return;
-      e.stopPropagation();
-    }, true);
+      if (e.key === 'Escape') { e.stopImmediatePropagation(); this._onEscape(); return; }
+      if (this._audioShortcut(e)) { e.preventDefault(); e.stopImmediatePropagation(); return; }
+      if (['Shift', 'Control', 'Alt', 'Meta'].includes(e.key)) return;
+      e.stopImmediatePropagation();
+    };
     document.addEventListener('mousemove', () => { this.lastMove = Date.now(); }, { passive: true, capture: true });
     document.addEventListener('fullscreenchange', () => this._reparent());
     window.addEventListener('resize', () => { if (this.open && this.step === 'select') this._renderSelection(); });
@@ -154,7 +156,8 @@ MP.App = class App {
   }
 
   /**
-   * Audio-step shortcuts: Space plays/stops, Ctrl+Z undoes, Ctrl+Shift+Z or Ctrl+Y redoes (Cmd on Mac).
+   * Audio-step shortcuts: Space plays/pauses, Ctrl+Z undoes, Ctrl+Shift+Z or Ctrl+Y redoes (Cmd on Mac),
+   * Delete/Backspace cuts the selected part.
    * Returns true if the key was handled.
    */
   _audioShortcut(e) {
@@ -175,6 +178,10 @@ MP.App = class App {
     }
     if (mod && !e.altKey && !e.shiftKey && key === 'y') {
       ed.redo();
+      return true;
+    }
+    if ((e.key === 'Delete' || e.key === 'Backspace') && !mod && !e.altKey && ed.sel) {
+      ed.cutSelection();
       return true;
     }
     return false;
@@ -222,6 +229,7 @@ MP.App = class App {
   /** Close the popup (the flow restarts next time it opens). */
   closeModal() {
     this.open = false;
+    this._focusedStep = null;
     this.backdrop.hidden = true;
     this.root.classList.remove('mp-is-open');
     this.dialog = null;
@@ -785,6 +793,7 @@ MP.App = class App {
         onPlayState: () => this._renderAudioTools(),
       });
       this._render();
+      this._takeFocus();
       for (const w of r.warnings) this.toast(w);
     } catch (err) {
       this.recording = null;
@@ -821,23 +830,28 @@ MP.App = class App {
   // ============================================================ Preview + save (step 3)
 
   /** Encode the edited clip and go to the preview step. */
-  async openPreview() {
-    if (!this.note || !this.rec || !this.rec.editor || this.busy) return;
-    this.busy = 'preparing';
+  async openPreview({ skipAudio = false } = {}) {
+    if (!this.note || this.busy) return;
+    if (!skipAudio && (!this.rec || !this.rec.editor)) return;
+    this.busy = skipAudio ? 'skipping' : 'preparing';
     this._renderFooter();
     try {
       const fresh = await MP.anki.noteInfo(this.note.noteId);
       if (!fresh) throw new Error('That card no longer exists in Anki. Go back and make it again.');
       this.note = fresh;
-      this.rec.editor.stop();
-      const mp3 = await this.rec.editor.exportMp3(this.settings.mp3Bitrate);
-      this.preview = {
-        mp3,
-        mp3Buffer: await MP.decodeAudio(mp3),
-        filename: `manapua_${Date.now()}.mp3`,
-        sentence: this._sentenceText(),
-        stop: null,
-      };
+      if (this.rec && this.rec.editor) this.rec.editor.stop();
+      if (skipAudio) {
+        this.preview = { mp3: null, mp3Buffer: null, filename: null, sentence: this._sentenceText(), stop: null };
+      } else {
+        const mp3 = await this.rec.editor.exportMp3(this.settings.mp3Bitrate);
+        this.preview = {
+          mp3,
+          mp3Buffer: await MP.decodeAudio(mp3),
+          filename: `manapua_${Date.now()}.mp3`,
+          sentence: this._sentenceText(),
+          stop: null,
+        };
+      }
       MP.anki.computeFields(fresh, this.settings, this.preview.sentence, this.preview.filename); // validate field names
       this.step = 'preview';
     } catch (e) {
@@ -960,6 +974,22 @@ MP.App = class App {
       this.rec.editor.draw();
     }
     this._renderFooter();
+    if (this.step !== this._focusedStep) {
+      this._focusedStep = this.step;
+      this._takeFocus();
+    }
+  }
+
+  /**
+   * Pull keyboard focus into the popup (it can be left in Yomitan's popup frame, on a removed button, or
+   * outside the page after Chrome's screen-share picker), so shortcuts like Space work without a click.
+   */
+  _takeFocus() {
+    const active = document.activeElement;
+    if (active && this.modal.contains(active) && active !== document.body && active.isConnected
+      && (active.tagName === 'TEXTAREA' || active.tagName === 'INPUT' || active.tagName === 'SELECT')) return;
+    window.focus();
+    this.modal.focus({ preventScroll: true });
   }
 
   /** Step heading. */
@@ -1046,7 +1076,7 @@ MP.App = class App {
       parts.push(this.rec.canvas);
       this.audioToolsEl = el('div', { className: 'mp-tools' });
       parts.push(this.audioToolsEl);
-      parts.push(el('div', { className: 'mp-hint', text: 'Click the waveform to play from there. Drag across it to select a part. Space plays and stops.' }));
+      parts.push(el('div', { className: 'mp-hint', text: 'Click the waveform to move the playhead. Drag across it to select a part. Space plays and pauses.' }));
       if (stale) parts.push(el('div', { className: 'mp-banner mp-banner-yellow', text: 'Your sentence changed since this recording. Record it again.' }));
     }
     return parts;
@@ -1058,8 +1088,8 @@ MP.App = class App {
     const ed = this.rec.editor;
     const hasSel = !!ed.sel;
     this.audioToolsEl.replaceChildren(
-      this._btn(ed.playing ? '■ Stop' : '▶ Play', 'blue', () => (ed.playing ? ed.stop() : ed.play()), { title: 'Play / stop (Space)' }),
-      this._btn('✂ Cut', 'white', () => ed.cutSelection(), { disabled: !hasSel, title: 'Remove the selected part' }),
+      this._btn(ed.playing ? '❚❚ Pause' : '▶ Play', 'blue', () => (ed.playing ? ed.stop() : ed.play()), { title: 'Play / pause (Space)' }),
+      this._btn('✂ Cut', 'white', () => ed.cutSelection(), { disabled: !hasSel, title: 'Remove the selected part (Delete)' }),
       this._btn('Keep only', 'white', () => ed.trimToSelection(), { disabled: !hasSel, title: 'Remove everything outside the selection' }),
       this._btn('Trim to sentence', 'white', () => ed.fitToSubtitles(), { title: 'Cut the padding down to the subtitle timing' }),
       this._btn('↶ Undo', 'white', () => ed.undo(), { disabled: !ed.history.length, title: 'Undo (Ctrl+Z)' }),
@@ -1144,7 +1174,12 @@ MP.App = class App {
       case 'audio': {
         const ok = this.rec && this.rec.editor && !this.recording && this.rec.selKey === this._selKey();
         left.push(this._btn('Back', 'white', () => { if (this.rec && this.rec.editor) this.rec.editor.stop(); this.step = 'card'; this._render(); }, { disabled: !!this.recording }));
-        right.push(this._btn(this.busy === 'preparing' ? 'Preparing…' : 'Continue', 'green', () => this.openPreview(), { disabled: !ok || !!this.busy }));
+        right.push(
+          this._btn(this.busy === 'skipping' ? 'Skipping…' : 'Skip audio', 'white', () => this.openPreview({ skipAudio: true }), {
+            disabled: !!this.recording || !!this.busy, title: 'Save the card without a sentence recording',
+          }),
+          this._btn(this.busy === 'preparing' ? 'Preparing…' : 'Continue', 'green', () => this.openPreview(), { disabled: !ok || !!this.busy }),
+        );
         break;
       }
       case 'preview':
