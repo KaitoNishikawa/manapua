@@ -1,0 +1,81 @@
+/* Real-time clip recording: seek just before the range, play, and record the tab's audio until the range ends.
+ * Netflix audio is DRM-protected, so it can't be extracted from the stream; it has to be played and captured. */
+/* global MP */
+'use strict';
+
+const MP_NOT_ARMED = 'Audio capture is off for this tab. Click the manapua toolbar icon (or press Alt+K), then press Record again.';
+
+/** Wait for a seek to settle near a target time and for enough data to play. */
+async function mpWaitForSeek(adapter, target) {
+  await MP.sleep(120);
+  return MP.waitUntil(() => {
+    const v = adapter.getVideo();
+    return v && !v.seeking && v.readyState >= 3 && Math.abs(v.currentTime - target) < 6;
+  }, 15000, 50);
+}
+
+/**
+ * Record the media range [t0, t1] (seconds). onProgress(fraction) is called while recording.
+ * Returns { bytes, mimeType, mediaStart, mediaEnd } where mediaStart is the video time at recording time 0.
+ */
+MP.recordRange = async function recordRange(adapter, t0, t1, onProgress = () => {}) {
+  const status = await MP.bg('capture-status');
+  if (!status.armed) throw new Error(MP_NOT_ARMED);
+  let video = adapter.getVideo();
+  if (!video) throw new Error('No video element found');
+  if (video.muted || video.volume === 0) throw new Error('The video is muted. Unmute it so its audio can be recorded.');
+  const warnings = [];
+  if (Math.abs(video.playbackRate - 1) > 0.01) warnings.push(`Playback speed is ${video.playbackRate}x, so the clip will be at that speed too.`);
+
+  await adapter.pause();
+  let target = Math.max(0, t0 - 0.8);
+  await adapter.seek(target);
+  await mpWaitForSeek(adapter, target);
+  video = adapter.getVideo();
+  if (video.currentTime > t0) {
+    target = Math.max(0, t0 - 5);
+    await adapter.seek(target);
+    await mpWaitForSeek(adapter, target);
+  }
+
+  let started = false;
+  try {
+    await adapter.play();
+    const reached = await MP.waitUntil(() => {
+      const v = adapter.getVideo();
+      return v && v.currentTime >= t0 - 0.02;
+    }, 20000, 10);
+    if (!reached) throw new Error('Playback did not reach the start of the clip (buffering?). Try again.');
+
+    const before = adapter.getVideo().currentTime;
+    await MP.bg('rec-start');
+    started = true;
+    const after = adapter.getVideo().currentTime;
+    const mediaStart = (before + after) / 2;
+
+    let stalls = 0;
+    const onWaiting = () => { stalls++; };
+    video = adapter.getVideo();
+    video.addEventListener('waiting', onWaiting);
+    const done = await MP.waitUntil(() => {
+      const v = adapter.getVideo();
+      if (!v) return false;
+      onProgress(Math.min(1, (v.currentTime - mediaStart) / Math.max(0.1, t1 - mediaStart)));
+      return v.currentTime >= t1 || v.ended;
+    }, (t1 - t0) * 1000 + 30000, 30);
+    video.removeEventListener('waiting', onWaiting);
+    const mediaEnd = adapter.getVideo().currentTime;
+
+    const res = await MP.bg('rec-stop');
+    started = false;
+    await adapter.pause();
+    if (!done) throw new Error('Recording timed out (video stalled?). Try again.');
+    if (stalls) warnings.push('The video buffered during recording, so the audio may have a gap.');
+    return { bytes: MP.base64ToBytes(res.base64), mimeType: res.mimeType, mediaStart, mediaEnd, warnings };
+  } finally {
+    if (started) {
+      await MP.bg('rec-cancel').catch(() => {});
+      await adapter.pause().catch(() => {});
+    }
+  }
+};

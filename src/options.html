@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>manapua settings</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 640px; margin: 32px auto; padding: 0 16px; color: #222; }
+    h1 { font-size: 22px; }
+    h2 { font-size: 15px; margin-top: 28px; border-bottom: 1px solid #ddd; padding-bottom: 4px; }
+    label { display: grid; grid-template-columns: 220px 1fr; align-items: center; gap: 10px; margin: 10px 0; font-size: 14px; }
+    input[type=text], input[type=password], input[type=number], select { padding: 5px 7px; font-size: 14px; }
+    input[type=checkbox] { justify-self: start; }
+    .hint { color: #666; font-size: 12.5px; margin: -4px 0 8px 230px; }
+    button { padding: 6px 14px; font-size: 14px; cursor: pointer; }
+    #saved { color: #1a7f37; margin-left: 10px; }
+    pre { background: #f5f5f7; padding: 10px; white-space: pre-wrap; font-size: 12.5px; }
+  </style>
+</head>
+<body>
+  <h1>manapua settings</h1>
+
+  <h2>Anki</h2>
+  <label>AnkiConnect URL <input type="text" id="ankiUrl"></label>
+  <label>AnkiConnect API key <input type="password" id="ankiApiKey" placeholder="(only if you set one in AnkiConnect)"></label>
+  <label>Deck to watch for new cards <input type="text" id="watchDeck"></label>
+  <div class="hint">Cards Yomitan adds to this deck are picked up automatically.</div>
+  <label>Sentence field <input type="text" id="sentenceField"></label>
+  <label>Audio field <input type="text" id="audioField"></label>
+  <label>Audio field mode
+    <select id="audioMode">
+      <option value="append">Append after existing audio (keeps Yomitan's word audio)</option>
+      <option value="replace">Replace field contents</option>
+    </select>
+  </label>
+  <div><button id="test">Test connection</button></div>
+  <pre id="testOut" hidden></pre>
+
+  <h2>Audio clips</h2>
+  <label>Padding before (seconds) <input type="number" id="padBefore" min="0" max="10" step="0.1"></label>
+  <label>Padding after (seconds) <input type="number" id="padAfter" min="0" max="10" step="0.1"></label>
+  <label>MP3 bitrate (kbps, mono)
+    <select id="mp3Bitrate">
+      <option value="96">96</option>
+      <option value="128">128</option>
+      <option value="160">160</option>
+      <option value="192">192</option>
+    </select>
+  </label>
+
+  <h2>Subtitles</h2>
+  <label>Subtitle language code <input type="text" id="subtitleLanguage"></label>
+  <label>Prefer closed captions [CC] <input type="checkbox" id="preferClosedCaptions"></label>
+  <label>Show manapua subtitle overlay <input type="checkbox" id="overlayEnabled"></label>
+  <label>Hide the site's own subtitles <input type="checkbox" id="hideNativeSubs"></label>
+  <label>Overlay text size <input type="number" id="overlayScale" min="0.5" max="2.5" step="0.1"></label>
+  <label>Open panel when a new card appears <input type="checkbox" id="autoOpenOnNewCard"></label>
+
+  <p><button id="save">Save</button><span id="saved"></span></p>
+  <p class="hint" style="margin-left:0">Shortcut: Alt+K opens the panel. Change it at chrome://extensions/shortcuts.</p>
+
+  <script src="shared/settings.js"></script>
+  <script src="options.js"></script>
+</body>
+</html>
