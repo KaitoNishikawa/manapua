@@ -89,6 +89,9 @@ MP.App = class App {
     this.fab = el('button', { id: 'mp-fab', title: 'Mine this sentence (Alt+K)', onclick: () => this.openModal() }, [
       el('span', { className: 'mp-fab-plus', text: '+' }), 'Mine',
     ]);
+    this.subsToggle = el('button', { id: 'mp-subs-toggle', text: '字', onclick: () => this.toggleOverlay() });
+    this.fabBar = el('div', { id: 'mp-fab-bar' }, [this.subsToggle, this.fab]);
+    this._renderSubsToggle();
 
     this.stepper = el('div', { className: 'mp-stepper' });
     this.sharePill = el('div', { className: 'mp-share-pill', hidden: true });
@@ -123,7 +126,7 @@ MP.App = class App {
     });
 
     this.toastEl = el('div', { className: 'mp-toast', hidden: true });
-    this.root = el('div', { id: 'mp-root' }, [this.overlay, this.fab, this.backdrop, this.toastEl]);
+    this.root = el('div', { id: 'mp-root' }, [this.overlay, this.fabBar, this.backdrop, this.toastEl]);
     document.body.append(this.root);
     this._updateNativeSubs();
   }
@@ -378,6 +381,23 @@ MP.App = class App {
     }
   }
 
+  /** Turn manapua's subtitle overlay on/off (saved). With it off, the site's own subtitles show again. */
+  toggleOverlay() {
+    const on = !this.settings.overlayEnabled;
+    this.settings.overlayEnabled = on;
+    MP.saveSetting({ overlayEnabled: on });
+    this._lastOverlayKey = null;
+    this._updateNativeSubs();
+    this._renderSubsToggle();
+  }
+
+  /** Reflect the overlay setting on the toggle button. */
+  _renderSubsToggle() {
+    const on = !!this.settings.overlayEnabled;
+    this.subsToggle.classList.toggle('mp-off', !on);
+    this.subsToggle.title = on ? 'Hide manapua subtitles' : 'Show manapua subtitles';
+  }
+
   /** Hide Netflix/YouTube's own subtitles while our overlay is showing. */
   _updateNativeSubs() {
     const hide = this.settings.overlayEnabled && this.settings.hideNativeSubs && this.media.cues.length > 0;
@@ -411,7 +431,7 @@ MP.App = class App {
     const showFab = onPage && !this.open && controls.visible;
     if (showFab !== this._fabShown) {
       this._fabShown = showFab;
-      this.fab.classList.toggle('mp-visible', showFab);
+      this.fabBar.classList.toggle('mp-visible', showFab);
     }
 
     const cues = this.media.cues;
@@ -449,7 +469,7 @@ MP.App = class App {
     s.width = `${Math.max(100, r.right - left)}px`;
     s.bottom = `${Math.round(bottom)}px`;
     s.fontSize = `${fontPx}px`;
-    const f = this.fab.style;
+    const f = this.fabBar.style;
     f.right = `${Math.max(12, window.innerWidth - r.right + 28)}px`;
     f.bottom = `${Math.max(12, window.innerHeight - r.bottom + r.height * 0.2)}px`;
   }
@@ -1230,6 +1250,7 @@ MP.App = class App {
     this._lastOverlayKey = null;
     this._lastPosKey = null;
     this._updateNativeSubs();
+    this._renderSubsToggle();
     if (this.open) this._render();
   }
 };

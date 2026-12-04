@@ -18,7 +18,7 @@ A Chrome extension for sentence mining Japanese from **Netflix** and **YouTube**
 
 ## Workflow
 
-1. Watch with manapua's subtitles. Shift+hover any word for a Yomitan definition without leaving the video.
+1. Watch with manapua's subtitles. Shift+hover any word for a Yomitan definition without leaving the video. The round **字** button next to Mine turns manapua's subtitles on and off. When they're off, the site's own subtitles show again.
 2. When you want a word, click the green **Mine** button on the video, or press **Alt+K**. The button appears and fades with the player's own controls. The video pauses and the popup opens.
 3. **Select the sentence.** The line you Shift-hovered (or the line at the playhead) is pre-selected. Drag the blue handles to grow or shrink the selection, or tap a line to select it. Click **Confirm sentence**.
 4. **Make the card.** The popup shows only your sentence. Shift+hover the word and click **＋** in Yomitan. manapua spots the new card in deck `yomi`. Click **Continue**.

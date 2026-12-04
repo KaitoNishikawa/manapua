@@ -71,11 +71,50 @@ html.mp-hide-native .ytp-caption-window-container {
 
 /* ---------------------------------------------------------------- Mine button on the video */
 
-#mp-root #mp-fab {
+#mp-fab-bar {
   pointer-events: none;
   position: fixed;
   right: 32px;
   bottom: 20%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  opacity: 0;
+  transform: translateY(6px);
+  transition: opacity 0.2s, transform 0.2s;
+}
+#mp-fab-bar.mp-visible { opacity: 1; transform: none; pointer-events: auto; }
+#mp-root.mp-is-open #mp-fab-bar { display: none; }
+
+#mp-root #mp-subs-toggle {
+  position: relative;
+  width: 44px;
+  height: 44px;
+  border: 2px solid rgba(255, 255, 255, 0.85);
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.45);
+  color: #fff;
+  font: inherit;
+  font-size: 20px;
+  font-weight: 800;
+  line-height: 1;
+  cursor: pointer;
+}
+#mp-root #mp-subs-toggle:hover { background: rgba(0, 0, 0, 0.6); }
+#mp-root #mp-subs-toggle.mp-off { color: rgba(255, 255, 255, 0.55); border-color: rgba(255, 255, 255, 0.45); }
+#mp-root #mp-subs-toggle.mp-off::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 52px;
+  height: 2px;
+  border-radius: 1px;
+  background: rgba(255, 255, 255, 0.8);
+  transform: translate(-50%, -50%) rotate(-45deg);
+}
+
+#mp-root #mp-fab {
   display: inline-flex;
   align-items: center;
   gap: 8px;
@@ -90,15 +129,10 @@ html.mp-hide-native .ytp-caption-window-container {
   letter-spacing: 0.04em;
   text-transform: uppercase;
   cursor: pointer;
-  opacity: 0;
-  transform: translateY(6px);
-  transition: opacity 0.2s, transform 0.2s;
 }
-#mp-root #mp-fab.mp-visible { opacity: 1; transform: none; pointer-events: auto; }
 #mp-root #mp-fab:hover { filter: brightness(1.06); }
 #mp-root #mp-fab:active { transform: translateY(2px); }
 .mp-fab-plus { font-size: 24px; line-height: 1; margin-top: -2px; }
-#mp-root.mp-is-open #mp-fab { display: none; }
 
 /* ---------------------------------------------------------------- Popup shell */
 
