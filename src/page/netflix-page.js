@@ -97,7 +97,7 @@
   }
 
   /** Describe a Netflix timed-text track in a plain JSON-safe shape. */
-  function describeTrack(t, urls, currentId) {
+  function describeTrack(t, currentId) {
     const isCC = t.rawTrackType === 'CLOSEDCAPTIONS';
     return {
       id: t.trackId,
@@ -107,7 +107,7 @@
       isCC,
       usable: !!t.bcp47 && !t.isNoneTrack && !t.isForcedNarrative && !t.isImageBased,
       isImageBased: !!t.isImageBased,
-      url: urls.get(t.trackId) || null,
+      url: null, // looked up only when the track is loaded (trackUrl): the search is far too slow to poll
     };
   }
 
@@ -115,14 +115,16 @@
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
   const handlers = {
-    /** Player readiness, movie id and subtitle tracks. */
+    /**
+     * Player readiness, movie id and subtitle tracks. Polled every 1.5 s, so it must stay cheap: it never
+     * runs timedTextUrls(), whose walk over Netflix's player state froze the page (laggy drags in the popup).
+     */
     info() {
       const p = player();
       if (!p) return { ready: false };
-      const urls = timedTextUrls();
       let currentId = null;
       try { currentId = (p.getTimedTextTrack() || {}).trackId || null; } catch (e) { /* optional */ }
-      const tracks = (p.getTimedTextTrackList() || []).map((t) => describeTrack(t, urls, currentId));
+      const tracks = (p.getTimedTextTrackList() || []).map((t) => describeTrack(t, currentId));
       let title = '';
       try {
         title = getAPI().getVideoMetadataByVideoId(p.getMovieId()).getCurrentVideo().getTitle() || '';

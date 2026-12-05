@@ -35,7 +35,24 @@ MP.Timeline = class Timeline {
     len = Math.max(Math.min(MP_TL_MIN_VIEW, maxLen), Math.min(maxLen, len));
     this.viewStart = Math.max(0, Math.min(this.duration - len, start));
     this.viewLen = len;
-    if (redraw) this.draw();
+    if (redraw) this.requestDraw();
+  }
+
+  /**
+   * Redraw on the next animation frame (at most once per frame). Pointer and wheel events only update state
+   * and call this, so fast drags never queue up redraws and the timeline can't fall behind the cursor.
+   * A handle move is reported to onChange from the same frame.
+   */
+  requestDraw() {
+    if (this._raf) return;
+    this._raf = requestAnimationFrame(() => {
+      this._raf = 0;
+      this.draw();
+      if (this._rangeDirty) {
+        this._rangeDirty = false;
+        this.onChange({ ...this.range });
+      }
+    });
   }
 
   /** Video time at a canvas x (CSS px). */
@@ -65,7 +82,7 @@ MP.Timeline = class Timeline {
   setPlayhead(t) {
     this.playhead = t;
     if (t !== null && (t < this.viewStart || t > this.viewStart + this.viewLen)) this._setView(t - this.viewLen * 0.1, this.viewLen, false);
-    this.draw();
+    this.requestDraw(); // called from a fast progress timer: still draw at most once per frame
   }
 
   /** Replace the range (e.g. reset to subtitle timing). */
@@ -88,31 +105,36 @@ MP.Timeline = class Timeline {
       if (Math.min(d0, d1) > 10) return null;
       return d0 <= d1 ? 't0' : 't1';
     };
+    let rect = null; // canvas box, measured once per drag (no layout reads while dragging)
     c.addEventListener('pointerdown', (e) => {
-      const x = e.clientX - c.getBoundingClientRect().left;
+      rect = c.getBoundingClientRect();
+      const x = e.clientX - rect.left;
       const which = this.locked ? null : handleAt(x);
       c.setPointerCapture(e.pointerId);
       // On a handle: move it. Anywhere else: click-and-drag pans the timeline.
-      drag = which || { pan: true, x: e.clientX, start: this.viewStart };
+      drag = which ? { handle: which } : { pan: true, x: e.clientX, start: this.viewStart };
       c.style.cursor = which ? 'ew-resize' : 'grabbing';
     });
     c.addEventListener('pointermove', (e) => {
-      const r = c.getBoundingClientRect();
-      const x = e.clientX - r.left;
       if (!drag) {
-        c.style.cursor = !this.locked && handleAt(x) ? 'ew-resize' : 'grab';
+        const x = e.clientX - c.getBoundingClientRect().left;
+        const cursor = !this.locked && handleAt(x) ? 'ew-resize' : 'grab';
+        if (c.style.cursor !== cursor) c.style.cursor = cursor;
         return;
       }
+      const r = rect;
+      const x = e.clientX - r.left;
       if (drag.pan) {
         this._setView(drag.start - (e.clientX - drag.x) * (this.viewLen / (r.width || 1)), this.viewLen);
         return;
       }
       if (x < 0 || x > r.width) this.pan((x < 0 ? x : x - r.width) * (this.viewLen / r.width) * 0.5);
-      const t = Math.max(0, Math.min(this.duration, this._timeAtX(Math.max(0, Math.min(r.width, x)))));
-      if (drag === 't0') this.range.t0 = Math.min(t, this.range.t1 - MP_TL_MIN_RANGE);
+      const xc = Math.max(0, Math.min(r.width, x));
+      const t = Math.max(0, Math.min(this.duration, this.viewStart + (xc / (r.width || 1)) * this.viewLen));
+      if (drag.handle === 't0') this.range.t0 = Math.min(t, this.range.t1 - MP_TL_MIN_RANGE);
       else this.range.t1 = Math.max(t, this.range.t0 + MP_TL_MIN_RANGE);
-      this.draw();
-      this.onChange({ ...this.range });
+      this._rangeDirty = true;
+      this.requestDraw();
     });
     const end = () => {
       drag = null;
@@ -131,10 +153,10 @@ MP.Timeline = class Timeline {
     thumb.addEventListener('pointerdown', (e) => {
       e.stopPropagation();
       thumb.setPointerCapture(e.pointerId);
-      sdrag = { x: e.clientX, start: this.viewStart };
+      sdrag = { x: e.clientX, start: this.viewStart, w: track.clientWidth || 1 };
     });
     thumb.addEventListener('pointermove', (e) => {
-      if (sdrag) this._setView(sdrag.start + ((e.clientX - sdrag.x) / (track.clientWidth || 1)) * this.duration, this.viewLen);
+      if (sdrag) this._setView(sdrag.start + ((e.clientX - sdrag.x) / sdrag.w) * this.duration, this.viewLen);
     });
     thumb.addEventListener('pointerup', () => { sdrag = null; });
     track.addEventListener('pointerdown', (e) => {

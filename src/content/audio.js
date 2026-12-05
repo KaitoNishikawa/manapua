@@ -108,7 +108,19 @@ MP.AudioEditor = class AudioEditor {
     start = Math.max(0, Math.min(this.dur - len, start));
     this.viewStart = start;
     this.viewLen = len;
-    if (redraw) this.draw();
+    if (redraw) this.requestDraw();
+  }
+
+  /**
+   * Redraw on the next animation frame (at most once per frame). Pointer, wheel and scrollbar events only
+   * update state and call this, so fast drags never queue up redraws and the view can't lag the cursor.
+   */
+  requestDraw() {
+    if (this._drawRaf) return;
+    this._drawRaf = requestAnimationFrame(() => {
+      this._drawRaf = 0;
+      this.draw();
+    });
   }
 
   /** Zoom by a factor (<1 = in) keeping recording time t at the same screen position. */
@@ -163,11 +175,11 @@ MP.AudioEditor = class AudioEditor {
     thumb.addEventListener('pointerdown', (e) => {
       e.stopPropagation();
       thumb.setPointerCapture(e.pointerId);
-      drag = { x: e.clientX, start: this.viewStart };
+      drag = { x: e.clientX, start: this.viewStart, w: track.clientWidth || 1 }; // measured once per drag
     });
     thumb.addEventListener('pointermove', (e) => {
       if (!drag) return;
-      const dt = ((e.clientX - drag.x) / (track.clientWidth || 1)) * this.dur;
+      const dt = ((e.clientX - drag.x) / drag.w) * this.dur;
       this._setView(drag.start + dt, this.viewLen);
     });
     const end = () => { drag = null; };
@@ -187,16 +199,16 @@ MP.AudioEditor = class AudioEditor {
     let downX = null;
     let downT = 0;
     let dragging = false;
+    let r = null; // canvas box, measured once per drag (no layout reads while dragging)
     c.addEventListener('pointerdown', (e) => {
       c.setPointerCapture(e.pointerId);
-      const r = c.getBoundingClientRect();
+      r = c.getBoundingClientRect();
       downX = e.clientX - r.left;
       downT = this._timeAtX(downX);
       dragging = false;
     });
     c.addEventListener('pointermove', (e) => {
       if (downX === null) return;
-      const r = c.getBoundingClientRect();
       const x = e.clientX - r.left;
       if (!dragging && Math.abs(x - downX) > 3) dragging = true;
       if (dragging) {
@@ -213,7 +225,7 @@ MP.AudioEditor = class AudioEditor {
         if (a < snap) a = 0;
         if (this.dur - b < snap) b = this.dur;
         this.sel = [a, b];
-        this.draw();
+        this.requestDraw();
       }
     });
     c.addEventListener('pointerup', () => {

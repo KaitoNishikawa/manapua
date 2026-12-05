@@ -229,8 +229,9 @@
   display: flex;
   align-items: center;
   justify-content: center;
+  /* No backdrop-filter blur: re-blurring the (DRM) video behind it on every repaint made drags in the
+   * popup lag on Netflix. */
   background: rgba(10, 12, 16, 0.72);
-  backdrop-filter: blur(3px);
 }
 .mp-modal {
   position: relative;

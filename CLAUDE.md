@@ -54,6 +54,12 @@ Steps: `select` → `card` → `record` → `edit` → `preview` → `done`. `MP
 - **Preview:** shows each field in Manapua's own styling, deliberately **not** the user's Anki template HTML.
 - **Writing the note:** `MP.anki.computeFields` / `applyToNote`. Re-saving replaces any earlier `manapua_` sound tag rather than duplicating it.
 
+### Performance pitfalls (learned the hard way)
+
+- **No `backdrop-filter` (blur) over the video.** The popup backdrop used `backdrop-filter: blur(3px)`; on Netflix (hardware/DRM video) re-blurring the video on every repaint made dragging in the popup (timeline, waveform) lag behind the cursor and rubber-band. YouTube was unaffected. Darken with a plain translucent background instead.
+- **Keep polled page-script handlers cheap.** `pollMedia` calls the page script's `info` every 1.5 s; Netflix's `timedTextUrls()` (a walk over the player's object graph) only runs on demand in `trackUrl`, never in `info`.
+- Canvas views (`MP.Timeline`, `MP.AudioEditor`) redraw via `requestDraw()` (once per animation frame) and measure their boxes once per drag; pointer handlers only update state.
+
 ## User preferences for this repo
 
 - Default card format is deck `yomi`, note type `Basic  v2` (two spaces), with fields Front, Back, sentence, reading, other, audio. All of it is configurable in Options, so don't hard-code it.
