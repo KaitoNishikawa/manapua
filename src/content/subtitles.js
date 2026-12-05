@@ -156,14 +156,24 @@ MP.subs.parseYtJson3 = function parseYtJson3(text, isAuto) {
     const cue = mpMakeCue(start, end, raw.split('\n'));
     if (cue) cues.push(cue);
   }
-  const out = mpFinish(cues);
-  if (isAuto) {
-    for (let i = 0; i < out.length - 1; i++) {
-      if (out[i].end > out[i + 1].start && out[i + 1].start > out[i].start) out[i].end = out[i + 1].start;
+  return mpTrimRolling(mpFinish(cues), isAuto);
+};
+
+/**
+ * YouTube auto-captions roll: each line stays on screen while the next one appears beneath it. For selecting
+ * and recording, a line ends where the next begins (`end`); `showEnd` keeps the original end so the overlay
+ * can still show two lines at once like YouTube does (a word split across lines stays readable).
+ */
+function mpTrimRolling(out, isAuto) {
+  if (!isAuto) return out;
+  for (let i = 0; i < out.length - 1; i++) {
+    if (out[i].end > out[i + 1].start && out[i + 1].start > out[i].start) {
+      out[i].showEnd = out[i].end;
+      out[i].end = out[i + 1].start;
     }
   }
   return out;
-};
+}
 
 /** Parse YouTube srv3 XML captions (<timedtext><body><p t= d=>). */
 MP.subs.parseYtSrv3 = function parseYtSrv3(text, isAuto) {
@@ -175,13 +185,7 @@ MP.subs.parseYtSrv3 = function parseYtSrv3(text, isAuto) {
     const cue = mpMakeCue(start, end, (p.textContent || '').split('\n'));
     if (cue) cues.push(cue);
   }
-  const out = mpFinish(cues);
-  if (isAuto) {
-    for (let i = 0; i < out.length - 1; i++) {
-      if (out[i].end > out[i + 1].start && out[i + 1].start > out[i].start) out[i].end = out[i + 1].start;
-    }
-  }
-  return out;
+  return mpTrimRolling(mpFinish(cues), isAuto);
 };
 
 /** Detect the format of a subtitle file and parse it. */
@@ -213,6 +217,15 @@ MP.subs.activeAt = function activeAt(cues, t) {
   const out = [];
   for (let i = MP.subs.cueAt(cues, t); i >= 0 && t - cues[i].start < 30; i--) {
     if (cues[i].end > t) out.unshift(i);
+  }
+  return out;
+};
+
+/** Indices of all cues on screen at time t: like activeAt, but rolling auto-captions keep their original end. */
+MP.subs.visibleAt = function visibleAt(cues, t) {
+  const out = [];
+  for (let i = MP.subs.cueAt(cues, t); i >= 0 && t - cues[i].start < 30; i--) {
+    if ((cues[i].showEnd || cues[i].end) > t) out.unshift(i);
   }
   return out;
 };

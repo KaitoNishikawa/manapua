@@ -62,6 +62,9 @@ MP.adapters = {
 
   youtube: {
     name: 'youtube',
+    // YouTube's controls are a thin strip, so the Mine button sits just above the progress bar instead of
+    // at the default height (tuned for Netflix's taller controls).
+    fabAboveControls: true,
 
     /** True on a YouTube watch page. */
     isWatchPage() { return location.pathname === '/watch'; },

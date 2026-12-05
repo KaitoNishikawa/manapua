@@ -82,7 +82,7 @@ async function armTab(tabId) {
 // Right-click the toolbar icon -> "Manapua settings".
 chrome.runtime.onInstalled.addListener(() => {
   chrome.contextMenus.removeAll(() => {
-    chrome.contextMenus.create({ id: 'manapua-settings', title: 'Manapua settings', contexts: ['action'] });
+    chrome.contextMenus.create({ id: 'manapua-settings', title: 'Manapua Settings', contexts: ['action'] });
   });
 });
 chrome.contextMenus.onClicked.addListener((info) => {

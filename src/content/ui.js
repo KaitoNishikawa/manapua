@@ -91,6 +91,9 @@ MP.App = class App {
     ]);
     this.subsToggle = el('button', { id: 'mp-subs-toggle', text: '字', onclick: () => this.toggleOverlay() });
     this.fabBar = el('div', { id: 'mp-fab-bar' }, [this.subsToggle, this.fab]);
+    // Don't let clicks move keyboard focus onto these buttons: focus stays on the player, so Space keeps
+    // playing/pausing the video instead of pressing the button again.
+    this.fabBar.addEventListener('mousedown', (e) => e.preventDefault());
     this._renderSubsToggle();
 
     this.stepper = el('div', { className: 'mp-stepper' });
@@ -457,7 +460,7 @@ MP.App = class App {
     if (!onPage || !cues.length || this.open || !this.settings.overlayEnabled) {
       if (this._lastOverlayKey !== '') { this.overlay.replaceChildren(); this._lastOverlayKey = ''; }
     } else {
-      const active = MP.subs.activeAt(cues, video.currentTime);
+      const active = MP.subs.visibleAt(cues, video.currentTime);
       const key = active.join(',');
       if (key !== this._lastOverlayKey) {
         this._lastOverlayKey = key;
@@ -478,8 +481,13 @@ MP.App = class App {
     let bottom = Math.max(0, window.innerHeight - r.bottom + r.height * 0.09);
     if (controls.visible && controls.top !== null) {
       bottom = Math.max(bottom, window.innerHeight - controls.top + r.height * 0.03);
+      this._ctrlTop = controls.top; // remembered so the Mine button doesn't jump while the controls fade out
     }
-    const k = `${r.left}|${r.right}|${r.bottom}|${r.height}|${fontPx}|${Math.round(bottom)}`;
+    let fabBottom = Math.max(12, window.innerHeight - r.bottom + r.height * 0.2);
+    if (this.adapter.fabAboveControls && this._ctrlTop != null && this._ctrlTop > r.top && this._ctrlTop <= r.bottom) {
+      fabBottom = Math.max(12, window.innerHeight - this._ctrlTop + 14);
+    }
+    const k = `${r.left}|${r.right}|${r.bottom}|${r.height}|${fontPx}|${Math.round(bottom)}|${Math.round(fabBottom)}`;
     if (k === this._lastPosKey) return;
     this._lastPosKey = k;
     const left = Math.max(0, r.left);
@@ -490,7 +498,7 @@ MP.App = class App {
     s.fontSize = `${fontPx}px`;
     const f = this.fabBar.style;
     f.right = `${Math.max(12, window.innerWidth - r.right + 28)}px`;
-    f.bottom = `${Math.max(12, window.innerHeight - r.bottom + r.height * 0.2)}px`;
+    f.bottom = `${Math.round(fabBottom)}px`;
   }
 
   // ============================================================ Selection (step 1)
