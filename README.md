@@ -56,7 +56,7 @@ With the defaults, which match the `Basic  v2` note type:
 | `sentence` | The selected text. Subtitles are joined with a full-width space `　` (Japanese/Chinese) or a normal space (other languages). Inline furigana like 石田（いしだ） is kept. |
 | `audio`    | Existing contents + `[sound:manapua_<time>.mp3]` (mono, 44.1 kHz, 128 kbps) |
 
-Every other field is left exactly as Yomitan made it. Field names, deck, padding and append/replace mode are configurable in Options.
+Every other field is left exactly as Yomitan made it. Field names, deck and padding are configurable in Options.
 
 ## Layout
 

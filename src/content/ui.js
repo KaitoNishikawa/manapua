@@ -152,10 +152,19 @@ MP.App = class App {
     this._applyEnabled();
   }
 
-  /** The toolbar popup's On/Off switch: off hides everything Manapua adds to the page. */
+  /**
+   * The toolbar popup's On/Off switch: off hides everything Manapua adds to the page. Also applies the
+   * subtitle background settings (on/off and opacity).
+   */
   _applyEnabled() {
     this.root.style.display = this.settings.enabled ? '' : 'none';
     this.layer.style.display = this.settings.enabled ? '' : 'none'; // may live inside the player, outside root
+    let pct = Math.max(0, Math.min(100, Number(this.settings.overlayBackgroundOpacity)));
+    if (!Number.isFinite(pct)) pct = 60;
+    const hasBg = this.settings.overlayBackground !== false && pct > 0;
+    this.overlay.style.setProperty('--mp-ov-bg', hasBg ? `rgba(0, 0, 0, ${pct / 100})` : 'transparent');
+    // Text gets a drop shadow only when there's no background box behind it to keep it readable.
+    this.overlay.classList.toggle('mp-ov-has-bg', hasBg);
   }
 
   /** Global listeners: event isolation from the player, cursor tracking, fullscreen, overlay hover. */
@@ -417,7 +426,10 @@ MP.App = class App {
       const cues = await this.adapter.loadTrack(track);
       if (this.media.key !== key) return;
       this.media.cues = cues;
-      this._lastOverlayKey = null; // cue indices now refer to the new track
+      // Cue indices now refer to the new track: clear the overlay so it redraws from scratch (in place, even
+      // while paused) instead of keeping lines whose index happens to match an old one.
+      this.ovWindow.replaceChildren();
+      this._lastOverlayKey = null;
       this.hover = null;
       this.media.status = cues.length ? 'ready' : 'error';
       this.media.error = cues.length ? '' : 'That track has no text lines.';

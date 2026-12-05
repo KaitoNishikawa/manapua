@@ -84,7 +84,7 @@
   pointer-events: auto;
   max-width: 100%;
   padding: 0.05em 0.35em;
-  background: rgba(0, 0, 0, 0.6);
+  background: var(--mp-ov-bg, rgba(0, 0, 0, 0.6)); /* set from Settings (on/off, opacity) by ui.js */
   cursor: text;
 }
 .mp-ov-ghost {
@@ -98,6 +98,7 @@
   text-shadow: 0 0 4px #000, 0 0 2px #000, 0 2px 3px #000;
   white-space: pre-wrap;
 }
+#mp-overlay.mp-ov-has-bg .mp-ov-line { text-shadow: none; } /* the background box already gives contrast */
 
 /* ---------------------------------------------------------------- Mine button on the video */
 

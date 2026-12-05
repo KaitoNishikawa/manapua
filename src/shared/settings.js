@@ -9,7 +9,6 @@ const MANAPUA_DEFAULTS = {
   watchDeck: 'yomi',
   sentenceField: 'sentence',
   audioField: 'audio',
-  audioMode: 'append', // 'append' = after Yomitan's word audio, 'replace' = overwrite the field
   padBefore: 0,
   padAfter: 0,
   mp3Bitrate: 128,
@@ -17,6 +16,8 @@ const MANAPUA_DEFAULTS = {
   subtitleLanguage: 'ja',
   preferClosedCaptions: false,
   overlayEnabled: true, // last 字 choice: the starting state for new tabs (each tab then keeps its own)
+  overlayBackground: true, // dark box behind Manapua's subtitles
+  overlayBackgroundOpacity: 60, // percent
   overlayScale: 1,
 };
 

@@ -68,8 +68,9 @@ MP.anki.computeFields = function computeFields(info, settings, sentence, filenam
   if (settings.sentenceField) fields[settings.sentenceField] = MP.escapeHtml(sentence);
   if (settings.audioField && filename) { // no filename = audio step skipped; leave the audio field alone
     const current = info.fields[settings.audioField].value;
+    // Swap out any earlier Manapua clip and add the new one; anything else in the field is kept.
     const withoutOld = current.replace(/\[sound:manapua_[^\]]*\]/g, '');
-    fields[settings.audioField] = settings.audioMode === 'replace' ? `[sound:${filename}]` : `${withoutOld}[sound:${filename}]`;
+    fields[settings.audioField] = `${withoutOld}[sound:${filename}]`;
   }
   const all = {};
   for (const [name, f] of Object.entries(info.fields).sort((a, b) => a[1].order - b[1].order)) {

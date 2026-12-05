@@ -26,12 +26,6 @@
   <div class="hint">Cards Yomitan adds to this deck are picked up automatically.</div>
   <label>Sentence field <input type="text" id="sentenceField"></label>
   <label>Audio field <input type="text" id="audioField"></label>
-  <label>Audio field mode
-    <select id="audioMode">
-      <option value="append">Append after existing audio (keeps Yomitan's word audio)</option>
-      <option value="replace">Replace field contents</option>
-    </select>
-  </label>
   <div><button id="test">Test connection</button></div>
   <pre id="testOut" hidden></pre>
 
@@ -62,6 +56,8 @@
   <label>Subtitle language code <input type="text" id="subtitleLanguage"></label>
   <label>Prefer closed captions [CC] <input type="checkbox" id="preferClosedCaptions"></label>
   <label>Overlay text size <input type="number" id="overlayScale" min="0.5" max="2.5" step="0.1"></label>
+  <label>Subtitle background <input type="checkbox" id="overlayBackground"></label>
+  <label>Background opacity (%) <input type="number" id="overlayBackgroundOpacity" min="0" max="100" step="5"></label>
 
   <p><button id="save">Save</button><span id="saved"></span></p>
   <p class="hint" style="margin-left:0">Shortcut: Alt+K opens the mining popup. Change it at chrome://extensions/shortcuts.</p>
