@@ -74,7 +74,10 @@ MP.Timeline = class Timeline {
     this.draw();
   }
 
-  /** Pointer: drag handles (dragging past an edge scrolls); wheel: Ctrl zooms, plain scrolls; scrollbar. */
+  /**
+   * Pointer: drag a handle to move it (dragging past an edge scrolls), drag anywhere else to pan.
+   * Wheel: Ctrl zooms, plain scrolls. Scrollbar: drag or click.
+   */
   _bind() {
     const c = this.canvas;
     let drag = null;
@@ -86,18 +89,22 @@ MP.Timeline = class Timeline {
       return d0 <= d1 ? 't0' : 't1';
     };
     c.addEventListener('pointerdown', (e) => {
-      if (this.locked) return;
       const x = e.clientX - c.getBoundingClientRect().left;
-      const which = handleAt(x);
-      if (!which) return;
+      const which = this.locked ? null : handleAt(x);
       c.setPointerCapture(e.pointerId);
-      drag = which;
+      // On a handle: move it. Anywhere else: click-and-drag pans the timeline.
+      drag = which || { pan: true, x: e.clientX, start: this.viewStart };
+      c.style.cursor = which ? 'ew-resize' : 'grabbing';
     });
     c.addEventListener('pointermove', (e) => {
       const r = c.getBoundingClientRect();
       const x = e.clientX - r.left;
       if (!drag) {
-        c.style.cursor = !this.locked && handleAt(x) ? 'ew-resize' : 'default';
+        c.style.cursor = !this.locked && handleAt(x) ? 'ew-resize' : 'grab';
+        return;
+      }
+      if (drag.pan) {
+        this._setView(drag.start - (e.clientX - drag.x) * (this.viewLen / (r.width || 1)), this.viewLen);
         return;
       }
       if (x < 0 || x > r.width) this.pan((x < 0 ? x : x - r.width) * (this.viewLen / r.width) * 0.5);
@@ -107,7 +114,10 @@ MP.Timeline = class Timeline {
       this.draw();
       this.onChange({ ...this.range });
     });
-    const end = () => { drag = null; };
+    const end = () => {
+      drag = null;
+      c.style.cursor = 'grab';
+    };
     c.addEventListener('pointerup', end);
     c.addEventListener('pointercancel', end);
     c.addEventListener('wheel', (e) => {
