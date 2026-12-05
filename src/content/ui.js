@@ -1463,7 +1463,10 @@ MP.App = class App {
       this._btn(ed.playing ? '❚❚ Pause' : '▶ Play', 'blue', () => (ed.playing ? ed.stop() : ed.play()), { title: 'Play / pause (Space)' }),
       this._btn('✂ Cut', 'white', () => ed.cutSelection(), { disabled: !hasSel, title: 'Remove the selected part (Delete)' }),
       this._btn('Keep only', 'white', () => ed.trimToSelection(), { disabled: !hasSel, title: 'Remove everything outside the selection' }),
-      this._btn('Trim to sentence', 'white', () => ed.fitToSubtitles(), { title: 'Cut the padding down to the subtitle timing' }),
+      this._btn('Trim to sentence', 'white', () => ed.fitToSubtitles(), {
+        disabled: !ed.canFitToSubtitles(),
+        title: ed.canFitToSubtitles() ? 'Cut the padding down to the subtitle timing' : 'Already trimmed to the subtitle timing',
+      }),
       this._btn('↶ Undo', 'white', () => ed.undo(), { disabled: !ed.history.length, title: 'Undo (Ctrl+Z)' }),
       this._btn('↷ Redo', 'white', () => ed.redo(), { disabled: !ed.future.length, title: 'Redo (Ctrl+Shift+Z)' }),
       this._btn('⏺ Re-record', 'white', () => this._goRecord(), { title: 'Back to the Record page' }),

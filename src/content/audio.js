@@ -274,13 +274,27 @@ MP.AudioEditor = class AudioEditor {
 
   /** Trim exactly to the subtitle timings (first band start to last band end), discarding the recording padding. */
   fitToSubtitles(marginBefore = 0, marginAfter = 0) {
-    if (!this.spans.length) return;
+    if (!this.canFitToSubtitles(marginBefore, marginAfter)) return;
     const a = Math.min(...this.spans.map((s) => s.start)) - marginBefore;
     const b = Math.max(...this.spans.map((s) => s.end)) + marginAfter;
     this._snapshot();
     this.removed = mpMergeIntervals([[0, a], [b, this.dur]], this.dur);
     this.sel = null;
     this._changed();
+  }
+
+  /**
+   * False when "Trim to sentence" would do nothing: the kept audio already starts and ends exactly at the
+   * subtitle timing (so a second press doesn't add a no-op step to undo).
+   */
+  canFitToSubtitles(marginBefore = 0, marginAfter = 0) {
+    if (!this.spans.length) return false;
+    const a = Math.max(0, Math.min(...this.spans.map((s) => s.start)) - marginBefore);
+    const b = Math.min(this.dur, Math.max(...this.spans.map((s) => s.end)) + marginAfter);
+    const kept = this.keptSegments();
+    if (!kept.length) return true;
+    const eps = 1e-3;
+    return Math.abs(kept[0][0] - a) > eps || Math.abs(kept[kept.length - 1][1] - b) > eps;
   }
 
   /** Undo the last edit. */
