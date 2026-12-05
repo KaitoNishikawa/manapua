@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>Manapua</title>
+  <style>
+    :root {
+      --green: #58cc02;
+      --green-dark: #58a700;
+      --grey: #e5e5e5;
+      --grey-dark: #cecece;
+      --text: #4b4b4b;
+      --muted: #777;
+    }
+    body {
+      width: 210px;
+      margin: 0;
+      padding: 12px 14px;
+      font-family: "Nunito", "Segoe UI", system-ui, sans-serif;
+      color: var(--text);
+      background: #fff;
+    }
+    .row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+    .name { font-size: 15px; font-weight: 800; letter-spacing: 0.02em; }
+    #toggle {
+      position: relative;
+      flex: none;
+      width: 58px;
+      height: 26px;
+      padding: 0;
+      border: none;
+      border-radius: 13px;
+      background: var(--green);
+      color: #fff;
+      font: inherit;
+      font-size: 12px;
+      font-weight: 800;
+      cursor: pointer;
+      transition: background .15s;
+    }
+    #toggle .knob {
+      position: absolute;
+      top: 3px;
+      right: 3px;
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      background: #fff;
+      transition: right .15s;
+    }
+    #toggle .label { position: absolute; top: 0; bottom: 0; left: 9px; line-height: 26px; }
+    #toggle.off { background: var(--grey-dark); color: #fff; }
+    #toggle.off .knob { right: 35px; }
+    #toggle.off .label { left: auto; right: 9px; }
+    .hint { margin: 10px 0 0; font-size: 12.5px; color: var(--muted); line-height: 1.4; }
+    .hint kbd {
+      font: inherit;
+      font-weight: 700;
+      padding: 0 5px;
+      border: 1px solid var(--grey-dark);
+      border-radius: 5px;
+      background: #f7f7f7;
+    }
+    #settings {
+      display: block;
+      width: 100%;
+      margin-top: 12px;
+      padding: 5px 10px;
+      border: 1.5px solid var(--grey);
+      border-radius: 8px;
+      background: #fff;
+      color: var(--text);
+      font: inherit;
+      font-size: 12.5px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    #settings:hover { background: #f7f7f7; }
+  </style>
+</head>
+<body>
+  <div class="row">
+    <div class="name">Manapua</div>
+    <button id="toggle" title="Turn Manapua on or off"><span class="knob"></span><span class="label">On</span></button>
+  </div>
+  <div class="hint" id="hint">Press <kbd>Alt+K</kbd> or the <b>Mine</b> button on the video to mine a sentence.</div>
+  <button id="settings">⚙ Settings</button>
+  <script src="shared/settings.js"></script>
+  <script src="popup.js"></script>
+</body>
+</html>

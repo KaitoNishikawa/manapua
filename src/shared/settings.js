@@ -3,6 +3,7 @@
 
 /** Default settings. Matches the user's Yomitan card format (deck "yomi", note type "Basic  v2"). */
 const MANAPUA_DEFAULTS = {
+  enabled: true, // the toolbar popup's On/Off switch: off hides everything Manapua adds to the page
   ankiUrl: 'http://127.0.0.1:8765',
   ankiApiKey: '',
   watchDeck: 'yomi',

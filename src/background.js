@@ -28,7 +28,7 @@ function ensureAnkiPermission(settings) {
   if (!permissionPromise) {
     permissionPromise = ankiRaw('requestPermission', {}, settings).then((r) => {
       if (!r || r.permission !== 'granted') {
-        throw new Error('AnkiConnect refused manapua. Accept the permission dialog in Anki, then retry.');
+        throw new Error('AnkiConnect refused Manapua. Accept the permission dialog in Anki, then retry.');
       }
       return r;
     });
@@ -79,21 +79,20 @@ async function armTab(tabId) {
   return { wasArmed: false };
 }
 
-// Right-click the toolbar icon -> "manapua settings".
+// Right-click the toolbar icon -> "Manapua settings".
 chrome.runtime.onInstalled.addListener(() => {
   chrome.contextMenus.removeAll(() => {
-    chrome.contextMenus.create({ id: 'manapua-settings', title: 'manapua settings', contexts: ['action'] });
+    chrome.contextMenus.create({ id: 'manapua-settings', title: 'Manapua settings', contexts: ['action'] });
   });
 });
 chrome.contextMenus.onClicked.addListener((info) => {
   if (info.menuItemId === 'manapua-settings') chrome.runtime.openOptionsPage();
 });
 
-chrome.action.onClicked.addListener(async (tab) => {
-  if (!tab || !tab.id || !SUPPORTED_URL.test(tab.url || '')) {
-    chrome.runtime.openOptionsPage();
-    return;
-  }
+// Alt+K: open the mining popup on the page (and turn on tab audio capture on Netflix). Left-clicking the
+// toolbar icon opens src/popup.html instead, which arms capture through the 'popup-arm' handler below.
+chrome.commands.onCommand.addListener(async (command, tab) => {
+  if (command !== 'mine' || !tab || !tab.id || !SUPPORTED_URL.test(tab.url || '')) return;
   let armed = false;
   let wasArmed = false;
   let armError = null;
@@ -136,6 +135,13 @@ const handlers = {
 
   /** Open the options page. */
   'open-options': () => chrome.runtime.openOptionsPage(),
+
+  /** The toolbar popup opened on a Netflix tab: turn on tab audio capture and tell the page. */
+  'popup-arm': async (msg) => {
+    const result = await armTab(msg.tabId);
+    chrome.tabs.sendMessage(msg.tabId, { type: 'capture-armed' }).catch(() => {});
+    return result;
+  },
 };
 
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {

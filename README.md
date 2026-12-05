@@ -1,28 +1,30 @@
-# manapua
+# Manapua
 
 A Chrome extension for sentence mining Japanese from **Netflix** and **YouTube** into Anki.
 
-- **Subtitle overlay:** manapua draws the subtitles over the video as normal page text, so Yomitan's Shift+hover works on them directly. This replaces Subadub.
+- **Subtitle overlay:** Manapua draws the subtitles over the video as normal page text, so Yomitan's Shift+hover works on them directly. This replaces Subadub.
 - **Mining popup:** a 3-step popup over the paused video: pick the sentence and make the card, record and edit the audio, then preview and save.
 - **Sentence selection:** iOS-style handles on the episode's transcript, across several lines if you want. Exactly what you select goes on the card.
-- **Audio:** manapua records the selected lines plus padding by replaying them in real time. Netflix audio is DRM-protected, so it can't be extracted directly. You can then trim, cut out dead space and preview the clip.
-- **Card update:** when you save, manapua writes the sentence and the MP3 clip into the card you made with Yomitan. Yomitan still provides the definition, pitch accent graph and word audio.
+- **Audio:** Manapua records the selected lines plus padding by replaying them in real time. Netflix audio is DRM-protected, so it can't be extracted directly. You can then trim, cut out dead space and preview the clip.
+- **Card update:** when you save, Manapua writes the sentence and the MP3 clip into the card you made with Yomitan. Yomitan still provides the definition, pitch accent graph and word audio.
 
 ## Install (development)
 
 1. Open `chrome://extensions`, turn on **Developer mode**, click **Load unpacked** and choose
    `\\wsl.localhost\Ubuntu\home\nishikawak\projects\manapua`.
    If Chrome refuses to load from a WSL path, copy the folder to a Windows path and load that copy.
-2. Anki must be running with AnkiConnect. The first time manapua talks to Anki, Anki asks whether to allow it. Click **Yes**.
-3. Optional: right-click the toolbar icon, choose **manapua settings**, and click **Test connection**.
+2. Anki must be running with AnkiConnect. The first time Manapua talks to Anki, Anki asks whether to allow it. Click **Yes**.
+3. Optional: click the toolbar icon, then **⚙ Settings** (or right-click the icon and choose **Manapua settings**), and click **Test connection**.
+
+Clicking the toolbar icon opens a small popup with an **On/Off** switch. Off hides everything Manapua adds to the video page and brings back the site's own subtitles.
 
 ## Workflow
 
-1. Watch with manapua's subtitles. Shift+hover any word for a Yomitan definition without leaving the video. The round **字** button next to Mine turns manapua's subtitles on and off. When they're off, the site's own subtitles show again.
+1. Watch with Manapua's subtitles. Shift+hover any word for a Yomitan definition without leaving the video. The round **字** button next to Mine turns Manapua's subtitles on and off. When they're off, the site's own subtitles show again.
 2. When you want a word, click the green **Mine** button on the video, or press **Alt+K**. The button appears and fades with the player's own controls. The video pauses and the popup opens.
 3. **Select the sentence.** The line you Shift-hovered (or the line at the playhead) is pre-selected. Drag the blue handles to grow or shrink the selection, or tap a line to select it. Click **Confirm sentence**.
-4. **Make the card.** The popup shows only your sentence. Click it to fix any transcription mistakes; your edit is what goes on the card. Shift+hover the word and click **＋** in Yomitan. manapua spots the new card in deck `yomi`. Click **Continue**.
-5. **Record.** A strip of the video's timeline shows the subtitle lines, with yours in yellow. Drag its blue handles if the subtitle timing is off. It zooms and scrolls like the waveform, and **Reset to subtitle timing** puts the handles back. Click the red button. The video jumps back and plays the lines (whole subtitles, plus 0.5 s on each side) while manapua records them, then the **Edit** page opens.
+4. **Make the card.** The popup shows only your sentence. Click it to fix any transcription mistakes; your edit is what goes on the card. Shift+hover the word and click **＋** in Yomitan. Manapua spots the new card in deck `yomi`. Click **Continue**.
+5. **Record.** A strip of the video's timeline shows the subtitle lines, with yours in yellow. Drag its blue handles if the subtitle timing is off. It zooms and scrolls like the waveform, and **Reset to subtitle timing** puts the handles back. Click the red button. The video jumps back and plays the lines (whole subtitles, plus 0.5 s on each side) while Manapua records them, then the **Edit** page opens.
    - **Re-record** (or Back) on the Edit page returns to the Record page; press Record there to record again. If you change the start/end or the sentence after recording, a message says so, but you can still continue with the clip you have.
    - **Space** plays and pauses; playback resumes where you paused. Clicking the waveform moves the playhead, and keeps playing only if it was already playing.
    - Drag across the waveform to select a part, then **✂ Cut** it (or press **Delete**/**Backspace**) or **Keep only** that part.
@@ -32,13 +34,13 @@ A Chrome extension for sentence mining Japanese from **Netflix** and **YouTube**
    - **Skip audio** saves the card with just the sentence and leaves the audio field as Yomitan made it.
 6. **Check your card.** Every field is shown with its new value, and the sentence is still editable. Click **Save card**, then **Keep watching ▶**.
 
-If you close the popup after making the card, manapua asks whether to keep or delete it.
+If you close the popup after making the card, Manapua asks whether to keep or delete it.
 
 **Audio sources:**
 - **YouTube** records straight from the video, with no setup.
-- **Netflix** normally records the tab's audio. Chrome only allows that after you invoke the extension on the tab, so press **Alt+K** or click the toolbar icon once per tab. If you opened the popup with the Mine button, the Record step asks for this.
+- **Netflix** normally records the tab's audio. Chrome only allows that after you invoke the extension on the tab, so press **Alt+K** or open the toolbar popup once per tab. If you opened the popup with the Mine button, the Record step asks for this.
 
-**Netflix on some Windows PCs.** Chrome sometimes plays Netflix through Windows Media Foundation using hardware DRM. Its audio then never passes through Chrome, so tab capture records silence. manapua detects this from the DRM Netflix uses, or from a silent recording, and records **system audio** for Netflix instead:
+**Netflix on some Windows PCs.** Chrome sometimes plays Netflix through Windows Media Foundation using hardware DRM. Its audio then never passes through Chrome, so tab capture records silence. Manapua detects this from the DRM Netflix uses, or from a silent recording, and records **system audio** for Netflix instead:
 
 1. The first time you click Record in a browsing session, Chrome asks what to share.
 2. Choose **Entire screen** and turn on **Share system audio**.
@@ -74,5 +76,5 @@ vendor/lame.min.js       lamejs 1.2.1 MP3 encoder (LGPL, http://lame.sourceforge
 - **Recording is real time:** a 6-second clip takes about 6 seconds, and you'll hear it play.
 - **Playback speed:** if you watch at a speed other than 1×, the clip is recorded at that speed.
 - **Image subtitles:** some older Netflix titles only have image-based Japanese subtitles, and those can't be read.
-- **YouTube:** manapua uses the caption file YouTube's own player downloads. If the captions don't load, turn on CC in YouTube once and choose Japanese.
+- **YouTube:** Manapua uses the caption file YouTube's own player downloads. If the captions don't load, turn on CC in YouTube once and choose Japanese.
 - **Fullscreen:** the popup works in fullscreen, but Yomitan's popup only appears there if its fullscreen setting allows it.

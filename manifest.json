@@ -1,6 +1,6 @@
 {
   "manifest_version": 3,
-  "name": "manapua",
+  "name": "Manapua",
   "version": "0.1.0",
   "description": "Sentence mining from Netflix and YouTube: transcript sidebar, audio clip capture and editing, attached to the Anki cards Yomitan creates.",
   "minimum_chrome_version": "116",
@@ -16,12 +16,13 @@
     "service_worker": "src/background.js"
   },
   "action": {
-    "default_title": "manapua: open the panel (also turns on audio capture for this tab)"
+    "default_title": "Manapua",
+    "default_popup": "src/popup.html"
   },
   "commands": {
-    "_execute_action": {
+    "mine": {
       "suggested_key": { "default": "Alt+K" },
-      "description": "Open the manapua panel / turn on audio capture"
+      "description": "Mine a sentence (also turns on audio capture for the tab)"
     }
   },
   "options_page": "src/options.html",

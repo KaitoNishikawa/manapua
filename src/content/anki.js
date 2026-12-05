@@ -61,7 +61,7 @@ MP.anki.computeFields = function computeFields(info, settings, sentence, filenam
   const names = Object.keys(info.fields);
   for (const f of [settings.sentenceField, settings.audioField]) {
     if (f && !names.includes(f)) {
-      throw new Error(`Field "${f}" isn't on note type "${info.modelName}". Fields: ${names.join(', ')}. Fix it in manapua's options.`);
+      throw new Error(`Field "${f}" isn't on note type "${info.modelName}". Fields: ${names.join(', ')}. Fix it in Manapua's options.`);
     }
   }
   const fields = {};

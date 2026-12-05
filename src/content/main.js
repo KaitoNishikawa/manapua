@@ -17,6 +17,7 @@ async function manapuaMain() {
 
   chrome.runtime.onMessage.addListener((msg) => {
     if (msg && msg.type === 'action-clicked') app.onActionClicked(msg);
+    if (msg && msg.type === 'capture-armed') app.onCaptureArmed();
   });
 
   chrome.storage.onChanged.addListener(async (changes, area) => {

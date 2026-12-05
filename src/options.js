@@ -43,7 +43,7 @@ function anki(action, params = {}) {
 async function testConnection() {
   const out = document.getElementById('testOut');
   out.hidden = false;
-  out.textContent = 'Testing… (Anki may ask you to allow manapua)';
+  out.textContent = 'Testing… (Anki may ask you to allow Manapua)';
   await manapuaSaveSettings(readForm());
   const s = await manapuaLoadSettings();
   try {

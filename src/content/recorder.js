@@ -3,7 +3,7 @@
 /* global MP */
 'use strict';
 
-const MP_NOT_ARMED = 'Audio capture is off for this tab. Click the manapua toolbar icon (or press Alt+K), then press Record again.';
+const MP_NOT_ARMED = 'Audio capture is off for this tab. Click the Manapua toolbar icon (or press Alt+K), then press Record again.';
 
 /** Wait for a seek to settle near a target time and for enough data to play. */
 async function mpWaitForSeek(adapter, target) {

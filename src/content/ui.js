@@ -128,6 +128,12 @@ MP.App = class App {
     this.toastEl = el('div', { className: 'mp-toast', hidden: true });
     this.root = el('div', { id: 'mp-root' }, [this.overlay, this.fabBar, this.backdrop, this.toastEl]);
     document.body.append(this.root);
+    this._applyEnabled();
+  }
+
+  /** The toolbar popup's On/Off switch: off hides everything Manapua adds and gives back the site's subtitles. */
+  _applyEnabled() {
+    this.root.style.display = this.settings.enabled ? '' : 'none';
     this._updateNativeSubs();
   }
 
@@ -142,7 +148,7 @@ MP.App = class App {
     // Modifier keys pass through so Yomitan's Shift scanning keeps working; typing in our fields still works
     // because stopping propagation doesn't block the default action.
     globalThis.manapuaKeyHandler = (e) => {
-      if (!this.open) return;
+      if (!this.open || !this.settings.enabled) return;
       if (e.key === 'Escape') { e.stopImmediatePropagation(); this._onEscape(); return; }
       if (this._audioShortcut(e)) { e.preventDefault(); e.stopImmediatePropagation(); return; }
       if (['Shift', 'Control', 'Alt', 'Meta'].includes(e.key)) return;
@@ -267,14 +273,21 @@ MP.App = class App {
     this.timeline = null;
   }
 
-  /** Toolbar icon / Alt+K: opens the popup; pressing again closes it (unless it just turned on tab capture). */
+  /** Alt+K: opens the popup; pressing again closes it (unless it just turned on tab capture). */
   onActionClicked({ armed, wasArmed, armError }) {
     if (armed) this.armed = true;
+    if (!this.settings.enabled) return;
     if (armError) this.toast(`Couldn't start audio capture: ${armError}`, 'error');
     const justArmed = armed && !wasArmed;
     if (!this.open) this.openModal();
     else if (!justArmed) this.requestClose();
     else this._render();
+  }
+
+  /** The toolbar popup turned on tab audio capture for this tab. */
+  onCaptureArmed() {
+    this.armed = true;
+    if (this.open) this._render();
   }
 
   /** Ask the service worker whether this tab's audio is being captured. */
@@ -401,12 +414,12 @@ MP.App = class App {
   _renderSubsToggle() {
     const on = !!this.settings.overlayEnabled;
     this.subsToggle.classList.toggle('mp-off', !on);
-    this.subsToggle.title = on ? 'Hide manapua subtitles' : 'Show manapua subtitles';
+    this.subsToggle.title = on ? 'Hide Manapua subtitles' : 'Show Manapua subtitles';
   }
 
   /** Hide Netflix/YouTube's own subtitles while our overlay is showing. */
   _updateNativeSubs() {
-    const hide = this.settings.overlayEnabled && this.settings.hideNativeSubs && this.media.cues.length > 0;
+    const hide = this.settings.enabled && this.settings.overlayEnabled && this.settings.hideNativeSubs && this.media.cues.length > 0;
     document.documentElement.classList.toggle('mp-hide-native', hide);
   }
 
@@ -1224,7 +1237,7 @@ MP.App = class App {
     ]));
     if (blockedTab) {
       parts.push(el('div', { className: 'mp-banner mp-banner-blue' }, [
-        'Press ', el('kbd', { text: 'Alt+K' }), ' (or click the manapua icon in the toolbar) once so manapua can hear this tab.',
+        'Press ', el('kbd', { text: 'Alt+K' }), ' (or click the Manapua icon in the toolbar) once so Manapua can hear this tab.',
       ]));
     } else if (mode === 'system' && !MP.capture.systemLive()) {
       parts.push(el('div', { className: 'mp-hint', text: 'Chrome will ask to share your screen: pick "Entire screen" and turn on "Share system audio".' }));
@@ -1421,7 +1434,7 @@ MP.App = class App {
     this.settings = settings;
     this._lastOverlayKey = null;
     this._lastPosKey = null;
-    this._updateNativeSubs();
+    this._applyEnabled();
     this._renderSubsToggle();
     if (this.open) this._render();
   }

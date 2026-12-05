@@ -47,7 +47,7 @@ function requireCapture(tabId) {
   const cap = captures.get(tabId);
   if (!isLive(cap)) {
     if (cap) release(tabId);
-    throw new Error('Audio capture is off for this tab. Click the manapua toolbar icon (or press Alt+K), then retry.');
+    throw new Error('Audio capture is off for this tab. Click the Manapua toolbar icon (or press Alt+K), then retry.');
   }
   return cap;
 }
