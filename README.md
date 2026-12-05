@@ -32,7 +32,7 @@ Clicking the toolbar icon opens a small popup with an **On/Off** switch. Off hid
    - **Ctrl+Z** undoes and **Ctrl+Shift+Z** (or Ctrl+Y) redoes.
    - Zoom with **Ctrl+scroll** (or a trackpad pinch) over the waveform, the **−/+** buttons, or the **+**/**-** keys, and press **0** to see the whole clip. Zooming centres on the playhead. When zoomed in, scroll or drag the bar under the waveform to move along it. Playback scrolls the view to follow the playhead.
    - **Skip audio** saves the card with just the sentence and leaves the audio field as Yomitan made it.
-6. **Check your card.** Every field is shown with its new value, and the sentence is still editable. Click **Save card**, then **Keep watching ▶**.
+6. **Check your card.** Every field is shown with its new value, and the sentence is still editable. Click **Save card**, then **Close**. The video stays paused until you play it.
 
 If you close the popup after making the card, Manapua asks whether to keep or delete it.
 

@@ -281,12 +281,6 @@ MP.App = class App {
     if (document.activeElement && this.root.contains(document.activeElement)) document.activeElement.blur();
   }
 
-  /** Close and resume the video. */
-  keepWatching() {
-    this.closeModal();
-    this.adapter.play().catch(() => {});
-  }
-
   /** Clear everything about the current card attempt. */
   _resetFlow() {
     this.note = null;
@@ -1577,7 +1571,7 @@ MP.App = class App {
         break;
       case 'done':
         left.push(this._btn('Close', 'white', () => this.closeModal()));
-        right.push(this._btn('Keep watching ▶', 'green', () => this.keepWatching()));
+        right.push(this._btn('Close', 'green', () => this.closeModal())); // the video stays paused
         break;
       default:
     }
