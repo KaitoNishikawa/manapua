@@ -91,8 +91,12 @@
       let tracks = [];
       try {
         const pr = p.getPlayerResponse();
-        tracks = ((pr && pr.captions && pr.captions.playerCaptionsTracklistRenderer
-          && pr.captions.playerCaptionsTracklistRenderer.captionTracks) || []).map((t) => ({
+        const list = (pr && pr.captions && pr.captions.playerCaptionsTracklistRenderer) || {};
+        // YouTube's own default caption track for the video's (default) audio track, if it names one.
+        const audio = (list.audioTracks || [])[list.defaultAudioTrackIndex || 0];
+        const defaultIdx = audio && Number.isInteger(audio.defaultCaptionTrackIndex) ? audio.defaultCaptionTrackIndex : -1;
+        tracks = (list.captionTracks || []).map((t, i) => ({
+          isDefault: i === defaultIdx,
           id: `${t.languageCode}|${t.kind || ''}`,
           language: (t.languageCode || '').toLowerCase(),
           label: trackName(t) + (t.kind === 'asr' ? ' (auto-generated)' : ''),

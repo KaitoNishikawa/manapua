@@ -69,6 +69,9 @@ MP.adapters = {
     // matching where YouTube's own captions sit. Netflix uses the default in ui.js.
     subsBottom: 0.03,
 
+    /** The whole player box (wider than the video for portrait videos); the Mine button sits in its corner. */
+    playerEl() { return document.getElementById('movie_player'); },
+
     /** True on a YouTube watch page. */
     isWatchPage() { return location.pathname === '/watch'; },
 

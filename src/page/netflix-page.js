@@ -97,10 +97,11 @@
   }
 
   /** Describe a Netflix timed-text track in a plain JSON-safe shape. */
-  function describeTrack(t, urls) {
+  function describeTrack(t, urls, currentId) {
     const isCC = t.rawTrackType === 'CLOSEDCAPTIONS';
     return {
       id: t.trackId,
+      isDefault: t.trackId === currentId, // the track Netflix itself has selected (follows the user's language prefs)
       language: (t.bcp47 || '').toLowerCase(),
       label: `${t.displayName || t.bcp47}${isCC ? ' [CC]' : ''}`,
       isCC,
@@ -119,7 +120,9 @@
       const p = player();
       if (!p) return { ready: false };
       const urls = timedTextUrls();
-      const tracks = (p.getTimedTextTrackList() || []).map((t) => describeTrack(t, urls));
+      let currentId = null;
+      try { currentId = (p.getTimedTextTrack() || {}).trackId || null; } catch (e) { /* optional */ }
+      const tracks = (p.getTimedTextTrackList() || []).map((t) => describeTrack(t, urls, currentId));
       let title = '';
       try {
         title = getAPI().getVideoMetadataByVideoId(p.getMovieId()).getCurrentVideo().getTitle() || '';

@@ -32,7 +32,7 @@ There is no build step, bundler, package.json or test suite. Plain JS is loaded 
 
 ### Site adapters
 
-`adapters.js` defines one adapter per site (`isWatchPage`, `getVideo`, `info`, `loadTrack`, `controls`, `seek`, `play`, `pause`); `MP.currentAdapter()` picks one. Site-specific logic belongs in the adapter or the page script, not in `ui.js`. Controls visibility (used to show the Mine button and lift the subtitle overlay) is detected from the site's own controls, e.g. Netflix `[data-uia="timeline-bar"]` and YouTube `.ytp-autohide`.
+`adapters.js` defines one adapter per site (`isWatchPage`, `getVideo`, `info`, `loadTrack`, `controls`, `seek`, `play`, `pause`); `MP.currentAdapter()` picks one. Site-specific logic belongs in the adapter or the page script, not in `ui.js`. The subtitle overlay and Mine bar live in `#mp-layer`, which is mounted inside the adapter's `playerEl()` when it has one (YouTube) so they scroll with the page; positions in `_positionOnVideo` are therefore relative to the layer, and its CSS is scoped to `#mp-layer`, not `#mp-root`. Controls visibility (used to show the Mine button and lift the subtitle overlay) is detected from the site's own controls, e.g. Netflix `[data-uia="timeline-bar"]` and YouTube `.ytp-autohide`.
 
 ### Audio capture (the hard part)
 
@@ -49,7 +49,7 @@ Recordings are decoded with `decodeAudioData`, edited non-destructively in `MP.A
 Steps: `select` → `card` → `record` → `edit` → `preview` → `done`. `MP_STAGES` groups them into the 3-stage stepper (Sentence / Audio / Card).
 
 - **New card:** `MP.anki.Watcher` polls `deck:<watchDeck> added:1` to spot the card Yomitan just created.
-- **Sentence:** what goes on the card is `_finalSentence()`, the user's manual edit if it matches the current selection, otherwise the transcript text. Cues are joined with a full-width space `　`.
+- **Sentence:** what goes on the card is `_finalSentence()`, the user's manual edit if it matches the current selection, otherwise the transcript text. Cues are joined by `_cueJoiner()`: a full-width space `　` for Japanese/Chinese tracks, a normal space otherwise. Inline furigana like 石田（いしだ） is deliberately kept in cue text.
 - **Recording range:** handled by `_ensureRange()` and the `MP.Timeline` strip (`timeline.js`). It defaults to the selected cues' timing plus padding. A recording made for a different range or selection is "stale"; this shows a warning but still lets the user continue.
 - **Preview:** shows each field in Manapua's own styling, deliberately **not** the user's Anki template HTML.
 - **Writing the note:** `MP.anki.computeFields` / `applyToNote`. Re-saving replaces any earlier `manapua_` sound tag rather than duplicating it.

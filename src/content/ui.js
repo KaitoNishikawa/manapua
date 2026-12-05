@@ -92,10 +92,18 @@ MP.App = class App {
       el('span', { className: 'mp-fab-plus', text: '+' }), 'Mine',
     ]);
     this.subsToggle = el('button', { id: 'mp-subs-toggle', text: '字', onclick: () => this.toggleOverlay() });
-    this.fabBar = el('div', { id: 'mp-fab-bar' }, [this.subsToggle, this.fab]);
+    // Subtitle track picker: a button showing the track's language, opening a menu of every track.
+    this.trackBtn = el('button', { id: 'mp-track-btn', onclick: () => this._toggleTrackMenu() });
+    this.trackMenu = el('div', { id: 'mp-track-menu', hidden: true });
+    this.trackWrap = el('div', { className: 'mp-track-wrap' }, [this.trackMenu, this.trackBtn]);
+    this.fabBar = el('div', { id: 'mp-fab-bar' }, [this.trackWrap, this.subsToggle, this.fab]);
     // Don't let clicks move keyboard focus onto these buttons: focus stays on the player, so Space keeps
     // playing/pausing the video instead of pressing the button again.
     this.fabBar.addEventListener('mousedown', (e) => e.preventDefault());
+    // Clicking anywhere outside the track menu closes it.
+    document.addEventListener('pointerdown', (e) => {
+      if (this.trackMenuOpen && !this.trackWrap.contains(e.target)) this._toggleTrackMenu(false);
+    }, true);
     this._renderSubsToggle();
 
     this.stepper = el('div', { className: 'mp-stepper' });
@@ -131,7 +139,10 @@ MP.App = class App {
     });
 
     this.toastEl = el('div', { className: 'mp-toast', hidden: true });
-    this.root = el('div', { id: 'mp-root' }, [this.overlay, this.fabBar, this.backdrop, this.toastEl]);
+    // Subtitles and the Mine bar sit in their own layer, mounted inside the site's player when the adapter
+    // names one (YouTube), so they scroll with the page natively; otherwise it stays in #mp-root.
+    this.layer = el('div', { id: 'mp-layer' }, [this.overlay, this.fabBar]);
+    this.root = el('div', { id: 'mp-root' }, [this.layer, this.backdrop, this.toastEl]);
     document.body.append(this.root);
     this._applyEnabled();
   }
@@ -139,6 +150,7 @@ MP.App = class App {
   /** The toolbar popup's On/Off switch: off hides everything Manapua adds and gives back the site's subtitles. */
   _applyEnabled() {
     this.root.style.display = this.settings.enabled ? '' : 'none';
+    this.layer.style.display = this.settings.enabled ? '' : 'none'; // may live inside the player, outside root
     this._updateNativeSubs();
   }
 
@@ -147,6 +159,11 @@ MP.App = class App {
     // Keep keys/clicks inside manapua from reaching Netflix/YouTube's shortcuts and play/pause handlers.
     for (const type of ['keydown', 'keyup', 'keypress', 'click', 'dblclick', 'mouseup', 'pointerup', 'wheel']) {
       this.root.addEventListener(type, (e) => e.stopPropagation());
+    }
+    // The video layer may live inside the player, outside #mp-root: isolate it too (also presses, so the
+    // player doesn't treat a click on Mine as a click on the video).
+    for (const type of ['keydown', 'keyup', 'keypress', 'click', 'dblclick', 'mousedown', 'mouseup', 'pointerdown', 'pointerup', 'wheel']) {
+      this.layer.addEventListener(type, (e) => e.stopPropagation());
     }
     // While the popup is open, handle our shortcuts and keep the player's (space, arrows, f…) from firing.
     // Called from early.js's window capture listener, which runs before the site's own key listeners.
@@ -224,6 +241,7 @@ MP.App = class App {
     this.open = true;
     this.backdrop.hidden = false;
     this.root.classList.add('mp-is-open');
+    this.layer.classList.add('mp-is-open');
     this.adapter.pause().catch(() => {});
     this._resetFlow();
     this._selectDefault();
@@ -249,6 +267,7 @@ MP.App = class App {
     this._focusedStep = null;
     this.backdrop.hidden = true;
     this.root.classList.remove('mp-is-open');
+    this.layer.classList.remove('mp-is-open');
     this.dialog = null;
     this._renderDialog();
     if (this.rec && this.rec.editor) this.rec.editor.stop();
@@ -341,7 +360,7 @@ MP.App = class App {
     const imageOnly = info.tracks.some((t) => t.language.startsWith(lang) && t.isImageBased);
     const error = imageOnly
       ? `This title's ${lang} subtitles are images, which can't be read as text.`
-      : `No "${lang}" subtitles found. Pick a track below.`;
+      : `No "${lang}" subtitles found. Pick a track below, or with the language button next to Mine.`;
     if (this.media.error !== error) {
       this.media.status = 'error';
       this.media.error = error;
@@ -366,13 +385,21 @@ MP.App = class App {
     this._updateNativeSubs();
   }
 
-  /** Choose the default track: configured language, preferring (non-)CC per settings and human-made over auto. */
+  /**
+   * Choose the track to load automatically:
+   * 1. the configured language, preferring (non-)CC per settings and human-made over auto-generated;
+   * 2. otherwise the site's own default (YouTube's default caption track / the track Netflix has selected);
+   * 3. otherwise human-made over auto-generated, then the first in the list.
+   */
   _pickTrack(tracks) {
+    const usable = tracks.filter((t) => t.usable);
     const lang = this.settings.subtitleLanguage.toLowerCase();
-    const cands = tracks.filter((t) => t.usable && (t.language === lang || t.language.startsWith(`${lang}-`)));
+    const cands = usable.filter((t) => t.language === lang || t.language.startsWith(`${lang}-`));
     const score = (t) => (t.isCC === this.settings.preferClosedCaptions ? 0 : 1) + (t.isAuto ? 2 : 0);
     cands.sort((a, b) => score(a) - score(b));
-    return cands[0] || null;
+    if (cands.length) return cands[0];
+    const fallback = (t) => (t.isDefault ? 0 : 2) + (t.isAuto ? 1 : 0);
+    return usable.slice().sort((a, b) => fallback(a) - fallback(b))[0] || null; // stable sort keeps list order
   }
 
   /** Load a subtitle track by id. */
@@ -388,6 +415,8 @@ MP.App = class App {
       const cues = await this.adapter.loadTrack(track);
       if (this.media.key !== key) return;
       this.media.cues = cues;
+      this._lastOverlayKey = null; // cue indices now refer to the new track
+      this.hover = null;
       this.media.status = cues.length ? 'ready' : 'error';
       this.media.error = cues.length ? '' : 'That track has no text lines.';
     } catch (e) {
@@ -422,6 +451,51 @@ MP.App = class App {
     this.subsToggle.title = on ? 'Hide Manapua subtitles' : 'Show Manapua subtitles';
   }
 
+  /** Open or close (or force with `open`) the subtitle track menu on the video. */
+  _toggleTrackMenu(open = !this.trackMenuOpen) {
+    this.trackMenuOpen = open;
+    this.trackMenu.hidden = !open;
+    if (open) this._renderTrackMenu();
+  }
+
+  /** Language button label: the current track's language code (e.g. JA, EN), or CC when none is loaded. */
+  _renderTrackBtn() {
+    const m = this.media;
+    const track = m.tracks.find((t) => t.id === m.trackId);
+    this.trackBtn.textContent = track ? (track.language.split('-')[0] || '?').toUpperCase().slice(0, 3) : 'CC';
+    this.trackBtn.classList.toggle('mp-none', !track);
+    this.trackBtn.title = track
+      ? `Subtitles: ${track.label}. Click to choose another track.`
+      : m.tracks.length ? 'No subtitles loaded. Click to choose a track.' : 'This video has no subtitle tracks.';
+    if (this.trackMenuOpen) this._renderTrackMenu();
+  }
+
+  /** The list of every subtitle track; picking one loads it for this video. */
+  _renderTrackMenu() {
+    const el = MP.el;
+    const m = this.media;
+    // Readable tracks, plus image-only ones (shown greyed out); Netflix's "Off"/forced tracks are left out.
+    const items = m.tracks.filter((t) => t.usable || t.isImageBased).map((t) => {
+      const current = t.id === m.trackId;
+      return el('button', {
+        className: `mp-track-item${current ? ' mp-current' : ''}`,
+        disabled: !t.usable,
+        onclick: () => {
+          this._toggleTrackMenu(false);
+          if (!this.settings.overlayEnabled) this.toggleOverlay(); // picking a track means "show me these"
+          if (!current) this.loadTrack(t.id);
+        },
+      }, [
+        el('span', { className: 'mp-track-check', text: current ? '✓' : '' }),
+        el('span', { text: t.usable ? t.label : `${t.label} (image, can't be read)` }),
+      ]);
+    });
+    this.trackMenu.replaceChildren(
+      el('div', { className: 'mp-track-head', text: 'Subtitles' }),
+      ...(items.length ? items : [el('div', { className: 'mp-track-empty', text: 'This video has no subtitle tracks.' })]),
+    );
+  }
+
   /** Hide Netflix/YouTube's own subtitles while our overlay is showing. */
   _updateNativeSubs() {
     const hide = this.settings.enabled && this.settings.overlayEnabled && this.settings.hideNativeSubs && this.media.cues.length > 0;
@@ -441,7 +515,11 @@ MP.App = class App {
     const c = this.adapter.controls();
     if (c.found) this._controlsSeen = true;
     const visible = this._controlsSeen ? c.visible : now - this.lastMove < MP_FAB_IDLE;
-    this._ctrlCache = { at: now, visible, top: visible ? c.top : null };
+    // Also keep how far the controls sit above the video's bottom: unlike `top` (viewport y), that stays
+    // right while the page scrolls between polls.
+    const v = this.adapter.getVideo();
+    const up = visible && c.top !== null && v ? v.getBoundingClientRect().bottom - c.top : null;
+    this._ctrlCache = { at: now, visible, top: visible ? c.top : null, up };
     return this._ctrlCache;
   }
 
@@ -452,10 +530,17 @@ MP.App = class App {
     const onPage = !!video && this.adapter.isWatchPage();
     const controls = onPage ? this._controls() : { visible: false, top: null };
 
-    const showFab = onPage && !this.open && controls.visible;
+    // Stay visible while the track menu is open, even if the player hides its controls meanwhile.
+    const showFab = onPage && !this.open && (controls.visible || !!this.trackMenuOpen);
     if (showFab !== this._fabShown) {
       this._fabShown = showFab;
       this.fabBar.classList.toggle('mp-visible', showFab);
+      if (!showFab && this.trackMenuOpen) this._toggleTrackMenu(false);
+    }
+    const trackSig = `${this.media.key}|${this.media.trackId}|${this.media.tracks.map((t) => t.id).join(',')}`;
+    if (trackSig !== this._trackSig) {
+      this._trackSig = trackSig;
+      this._renderTrackBtn();
     }
 
     const cues = this.media.cues;
@@ -535,28 +620,44 @@ MP.App = class App {
    * controls are showing, like the site's own subtitles) and the Mine button at the video's lower right.
    */
   _positionOnVideo(video, controls) {
+    // Mount the layer in the site's player if there is one (YouTube), so it scrolls with the page.
+    const playerEl = this.adapter.playerEl && this.adapter.playerEl();
+    const inPlayer = !!(playerEl && playerEl.isConnected && playerEl.getBoundingClientRect().width);
+    const host = inPlayer ? playerEl : this.root;
+    if (this.layer.parentElement !== host) {
+      host.append(this.layer);
+      this.layer.classList.toggle('mp-in-player', inPlayer);
+    }
+    // Everything below is relative to the layer's box, so it doesn't change while the page scrolls.
+    const L = this.layer.getBoundingClientRect();
     const r = video.getBoundingClientRect();
+    const pr = inPlayer ? playerEl.getBoundingClientRect() : r; // the player box (wider than a portrait video)
     const fontPx = Math.max(16, r.height * 0.048 * (this.settings.overlayScale || 1));
-    let bottom = Math.max(0, window.innerHeight - r.bottom + r.height * (this.adapter.subsBottom ?? 0.09));
-    if (controls.visible && controls.top !== null) {
-      bottom = Math.max(bottom, window.innerHeight - controls.top + r.height * 0.03);
-      this._ctrlTop = controls.top; // remembered so the Mine button doesn't jump while the controls fade out
+    let bottom = Math.max(0, L.bottom - r.bottom + r.height * (this.adapter.subsBottom ?? 0.09));
+    if (controls.visible && controls.up != null) {
+      const ctrlTop = r.bottom - controls.up;
+      bottom = Math.max(bottom, L.bottom - ctrlTop + r.height * 0.03);
+      this._ctrlGap = pr.bottom - ctrlTop; // remembered so the Mine button doesn't jump while the controls fade out
     }
-    let fabBottom = Math.max(12, window.innerHeight - r.bottom + r.height * 0.2);
-    if (this.adapter.fabAboveControls && this._ctrlTop != null && this._ctrlTop > r.top && this._ctrlTop <= r.bottom) {
-      fabBottom = Math.max(12, window.innerHeight - this._ctrlTop + 14);
+    // The Mine button goes in the player's corner, just above the progress bar on YouTube.
+    let fabBottom = Math.max(12, L.bottom - pr.bottom + pr.height * 0.2);
+    if (this.adapter.fabAboveControls && this._ctrlGap != null && this._ctrlGap > 0 && this._ctrlGap < pr.height) {
+      fabBottom = Math.max(12, L.bottom - pr.bottom + this._ctrlGap + 14);
     }
-    const k = `${r.left}|${r.right}|${r.bottom}|${r.height}|${fontPx}|${Math.round(bottom)}|${Math.round(fabBottom)}`;
+    const fabRight = Math.max(12, L.right - pr.right + 28);
+    // Subtitles span the player's width too (YouTube's own captions do), not just a portrait video's.
+    const left = Math.max(0, pr.left - L.left);
+    const width = Math.max(100, pr.right - L.left - left);
+    const k = [left, width, fontPx, bottom, fabBottom, fabRight].map(Math.round).join('|');
     if (k === this._lastPosKey) return;
     this._lastPosKey = k;
-    const left = Math.max(0, r.left);
     const s = this.overlay.style;
-    s.left = `${left}px`;
-    s.width = `${Math.max(100, r.right - left)}px`;
+    s.left = `${Math.round(left)}px`;
+    s.width = `${Math.round(width)}px`;
     s.bottom = `${Math.round(bottom)}px`;
     s.fontSize = `${fontPx}px`;
     const f = this.fabBar.style;
-    f.right = `${Math.max(12, window.innerWidth - r.right + 28)}px`;
+    f.right = `${Math.round(fabRight)}px`;
     f.bottom = `${Math.round(fabBottom)}px`;
   }
 
@@ -595,7 +696,17 @@ MP.App = class App {
       const t = this.media.cues[i].text;
       parts.push(t.slice(i === s ? so : 0, i === e ? eo : t.length).trim());
     }
-    return parts.filter(Boolean).join('　');
+    return parts.filter(Boolean).join(this._cueJoiner());
+  }
+
+  /**
+   * What goes between subtitle lines in a multi-line sentence: a full-width space for Japanese and Chinese
+   * (scripts written without spaces), a normal space for every other language.
+   */
+  _cueJoiner() {
+    const track = this.media.tracks.find((t) => t.id === this.media.trackId);
+    const lang = ((track && track.language) || this.settings.subtitleLanguage || '').toLowerCase().split('-')[0];
+    return lang === 'ja' || lang === 'zh' ? '　' : ' ';
   }
 
   /** Exact selection signature (lines and character offsets), used to tie a manual sentence edit to it. */

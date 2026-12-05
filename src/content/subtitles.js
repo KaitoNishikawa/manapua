@@ -10,10 +10,12 @@ function mpAttr(el, localName) {
   return null;
 }
 
-/** Remove furigana written inline as kanji（かな）, and collapse whitespace. */
+/**
+ * Tidy a subtitle line: drop invisible direction marks and collapse whitespace. Inline furigana such as
+ * 石田（いしだ） is kept on purpose: it's there because the kanji (usually a name) isn't guessable.
+ */
 MP.subs.cleanLine = function cleanLine(s) {
   return s
-    .replace(/([\p{Script=Han}々〆ヶ])[（(][\p{Script=Hiragana}\p{Script=Katakana}ー・]+[）)]/gu, '$1')
     .replace(/[​-‏‪-‮⁦-⁩﻿]/g, '') // invisible direction marks Netflix inserts
     .replace(/[ \t\r\n]+/g, ' ')
     .trim();

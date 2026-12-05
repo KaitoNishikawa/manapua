@@ -20,7 +20,7 @@ Clicking the toolbar icon opens a small popup with an **On/Off** switch. Off hid
 
 ## Workflow
 
-1. Watch with Manapua's subtitles. Shift+hover any word for a Yomitan definition without leaving the video. The round **字** button next to Mine turns Manapua's subtitles on and off. When they're off, the site's own subtitles show again.
+1. Watch with Manapua's subtitles. Shift+hover any word for a Yomitan definition without leaving the video. The round **字** button next to Mine turns Manapua's subtitles on and off. When they're off, the site's own subtitles show again. The round language button (e.g. **JA**) lists every subtitle track the video has; pick one to use it for this video. Manapua picks a track automatically: your Subtitle language from Settings if the video has it, otherwise the site's own default track, otherwise a human-made track over an auto-generated one.
 2. When you want a word, click the green **Mine** button on the video, or press **Alt+K**. The button appears and fades with the player's own controls. The video pauses and the popup opens.
 3. **Select the sentence.** The line you Shift-hovered (or the line at the playhead) is pre-selected. Drag the blue handles to grow or shrink the selection, or tap a line to select it. Click **Confirm sentence**.
 4. **Make the card.** The popup shows only your sentence. Click it to fix any transcription mistakes; your edit is what goes on the card. Shift+hover the word and click **＋** in Yomitan. Manapua spots the new card in deck `yomi`. Click **Continue**.
@@ -53,7 +53,7 @@ With the defaults, which match the `Basic  v2` note type:
 
 | Field      | Value                                                                    |
 |------------|--------------------------------------------------------------------------|
-| `sentence` | The selected text. Subtitles are joined with a full-width space `　`.    |
+| `sentence` | The selected text. Subtitles are joined with a full-width space `　` (Japanese/Chinese) or a normal space (other languages). Inline furigana like 石田（いしだ） is kept. |
 | `audio`    | Existing contents + `[sound:manapua_<time>.mp3]` (mono, 44.1 kHz, 128 kbps) |
 
 Every other field is left exactly as Yomitan made it. Field names, deck, padding and append/replace mode are configurable in Options.
