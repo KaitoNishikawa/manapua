@@ -4,63 +4,241 @@
   <meta charset="utf-8">
   <title>Manapua settings</title>
   <style>
-    body { font-family: system-ui, sans-serif; max-width: 640px; margin: 32px auto; padding: 0 16px; color: #222; }
-    h1 { font-size: 22px; }
-    h2 { font-size: 15px; margin-top: 28px; border-bottom: 1px solid #ddd; padding-bottom: 4px; }
-    label { display: grid; grid-template-columns: 220px 1fr; align-items: center; gap: 10px; margin: 10px 0; font-size: 14px; }
-    input[type=text], input[type=password], input[type=number], select { padding: 5px 7px; font-size: 14px; }
-    input[type=checkbox] { justify-self: start; }
-    .hint { color: #666; font-size: 12.5px; margin: -4px 0 8px 230px; }
-    button { padding: 6px 14px; font-size: 14px; cursor: pointer; }
-    #saved { color: #1a7f37; margin-left: 10px; }
-    pre { background: #f5f5f7; padding: 10px; white-space: pre-wrap; font-size: 12.5px; }
+    /* Same look as the mining popup (src/content/content.css): light, rounded, chunky 3D buttons. */
+    :root {
+      --green: #58cc02;
+      --green-dark: #58a700;
+      --blue: #1cb0f6;
+      --blue-dark: #1899d6;
+      --red: #ea2b2b;
+      --text: #3c3c3c;
+      --muted: #777777;
+      --line: #e5e5e5;
+      --line-dark: #cecece;
+      --soft: #f7f7f7;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 40px 16px 120px;
+      background: var(--soft);
+      color: var(--text);
+      font-family: "Roboto", "Segoe UI", Arial, "Yu Gothic UI", "Meiryo", "Hiragino Sans", "Noto Sans JP", sans-serif;
+      font-size: 15px;
+      line-height: 1.45;
+    }
+    main { max-width: 680px; margin: 0 auto; }
+    header { margin-bottom: 24px; }
+    .brand { font-size: 15px; font-weight: 800; letter-spacing: 0.04em; color: var(--green); }
+    h1 { margin: 2px 0 0; font-size: 30px; font-weight: 800; }
+
+    section {
+      margin: 0 0 18px;
+      padding: 8px 24px;
+      background: #fff;
+      border: 2px solid var(--line);
+      border-radius: 16px;
+    }
+    h2 {
+      margin: 14px 0 4px;
+      font-size: 13px;
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+    .row {
+      display: grid;
+      grid-template-columns: 1fr minmax(180px, 260px);
+      align-items: center;
+      gap: 16px;
+      padding: 14px 0;
+      border-top: 2px solid var(--line);
+    }
+    h2 + .row { border-top: none; }
+    .row.toggle { grid-template-columns: 1fr auto; }
+    .name { font-weight: 700; }
+    .hint { display: block; margin-top: 2px; font-weight: 400; font-size: 13px; color: var(--muted); }
+
+    input[type=text], input[type=password], input[type=number], select {
+      width: 100%;
+      padding: 9px 12px;
+      border: 2px solid var(--line);
+      border-radius: 12px;
+      background: var(--soft);
+      color: var(--text);
+      font: inherit;
+    }
+    input:focus, select:focus { outline: none; border-color: var(--blue); background: #fff; }
+    select { cursor: pointer; }
+
+    /* Checkboxes as On/Off switches (still real checkboxes for options.js). */
+    input[type=checkbox] {
+      appearance: none;
+      position: relative;
+      width: 48px;
+      height: 28px;
+      margin: 0;
+      border-radius: 14px;
+      background: var(--line-dark);
+      cursor: pointer;
+      transition: background 0.15s;
+    }
+    input[type=checkbox]::after {
+      content: "";
+      position: absolute;
+      top: 4px;
+      left: 4px;
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      background: #fff;
+      transition: left 0.15s;
+    }
+    input[type=checkbox]:checked { background: var(--green); }
+    input[type=checkbox]:checked::after { left: 24px; }
+    input[type=checkbox]:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+
+    button {
+      appearance: none;
+      border: none;
+      border-radius: 16px;
+      padding: 12px 24px;
+      font: inherit;
+      font-size: 15px;
+      font-weight: 800;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      cursor: pointer;
+      transition: filter 0.1s, transform 0.05s;
+    }
+    button:active { transform: translateY(4px); box-shadow: none; }
+    .btn-green { background: var(--green); color: #fff; box-shadow: 0 4px 0 var(--green-dark); min-width: 170px; }
+    .btn-green:hover { filter: brightness(1.05); }
+    .btn-white { background: #fff; color: var(--muted); border: 2px solid var(--line); box-shadow: 0 4px 0 var(--line); padding: 10px 20px; }
+    .btn-white:hover { background: var(--soft); }
+
+    .actions { padding: 14px 0 16px; border-top: 2px solid var(--line); }
+    #testOut {
+      margin: 0 0 16px;
+      padding: 12px 16px;
+      border-radius: 14px;
+      background: #ddf4ff;
+      color: var(--blue-dark);
+      font: inherit;
+      font-size: 14px;
+      font-weight: 600;
+      white-space: pre-wrap;
+    }
+    #testOut[hidden] { display: none; }
+
+    footer {
+      position: fixed;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      background: #fff;
+      border-top: 2px solid var(--line);
+    }
+    .footer-inner {
+      max-width: 680px;
+      margin: 0 auto;
+      padding: 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+    .shortcut { font-size: 13px; color: var(--muted); }
+    .shortcut kbd {
+      font: inherit;
+      font-weight: 700;
+      padding: 1px 6px;
+      border: 2px solid var(--line);
+      border-radius: 6px;
+      background: var(--soft);
+      color: var(--text);
+    }
+    .save { display: flex; align-items: center; gap: 14px; }
+    #saved { font-weight: 800; color: var(--green-dark); }
   </style>
 </head>
 <body>
-  <h1>Manapua settings</h1>
+  <main>
+    <header>
+      <div class="brand">Manapua</div>
+      <h1>Settings</h1>
+    </header>
 
-  <h2>Anki</h2>
-  <label>AnkiConnect URL <input type="text" id="ankiUrl"></label>
-  <label>AnkiConnect API key <input type="password" id="ankiApiKey" placeholder="(only if you set one in AnkiConnect)"></label>
-  <label>Deck to watch for new cards <input type="text" id="watchDeck"></label>
-  <div class="hint">Cards Yomitan adds to this deck are picked up automatically.</div>
-  <label>Sentence field <input type="text" id="sentenceField"></label>
-  <label>Audio field <input type="text" id="audioField"></label>
-  <div><button id="test">Test connection</button></div>
-  <pre id="testOut" hidden></pre>
+    <section>
+      <h2>Anki</h2>
+      <label class="row"><span class="name">AnkiConnect URL</span><input type="text" id="ankiUrl"></label>
+      <label class="row">
+        <span class="name">AnkiConnect API key<span class="hint">Only if you set one in AnkiConnect.</span></span>
+        <input type="password" id="ankiApiKey">
+      </label>
+      <label class="row">
+        <span class="name">Deck to watch for new cards<span class="hint">Cards Yomitan adds to this deck are picked up automatically.</span></span>
+        <input type="text" id="watchDeck">
+      </label>
+      <label class="row">
+        <span class="name">Sentence field<span class="hint">The field on your Anki card that Manapua inserts your sentence into. Use the field's exact name from your note type.</span></span>
+        <input type="text" id="sentenceField">
+      </label>
+      <label class="row">
+        <span class="name">Audio field<span class="hint">The field on your Anki card that Manapua adds the sentence recording to. Use the field's exact name from your note type.</span></span>
+        <input type="text" id="audioField">
+      </label>
+      <div class="actions"><button id="test" class="btn-white">Test connection</button></div>
+      <pre id="testOut" hidden></pre>
+    </section>
 
-  <h2>Audio clips</h2>
-  <label>Padding before (seconds) <input type="number" id="padBefore" min="0" max="10" step="0.1"></label>
-  <label>Padding after (seconds) <input type="number" id="padAfter" min="0" max="10" step="0.1"></label>
-  <label>MP3 bitrate (kbps, mono)
-    <select id="mp3Bitrate">
-      <option value="96">96</option>
-      <option value="128">128</option>
-      <option value="160">160</option>
-      <option value="192">192</option>
-    </select>
-  </label>
+    <section>
+      <h2>Audio clips</h2>
+      <label class="row"><span class="name">Padding before (seconds)</span><input type="number" id="padBefore" min="0" max="10" step="0.1"></label>
+      <label class="row"><span class="name">Padding after (seconds)</span><input type="number" id="padAfter" min="0" max="10" step="0.1"></label>
+      <!-- Dropdown rows are divs, not labels: a label re-opens its dropdown when you click it to close it. -->
+      <div class="row">
+        <span class="name" id="mp3BitrateName">MP3 bitrate<span class="hint">kbps, mono.</span></span>
+        <select id="mp3Bitrate" aria-labelledby="mp3BitrateName">
+          <option value="96">96</option>
+          <option value="128">128</option>
+          <option value="160">160</option>
+          <option value="192">192</option>
+        </select>
+      </div>
+      <div class="row">
+        <span class="name" id="netflixCaptureName">Netflix audio source
+          <span class="hint">On some Windows PCs Netflix plays its audio outside Chrome, so tab audio records silence.
+            Automatic detects this and records system audio instead (Chrome asks you to share your screen once per session).
+            YouTube always records straight from the video, with no prompts.</span></span>
+        <select id="netflixCapture" aria-labelledby="netflixCaptureName">
+          <option value="auto">Automatic (recommended)</option>
+          <option value="tab">Always tab audio</option>
+          <option value="system">Always system audio (screen share)</option>
+        </select>
+      </div>
+    </section>
 
-  <label>Netflix audio source
-    <select id="netflixCapture">
-      <option value="auto">Automatic (recommended)</option>
-      <option value="tab">Always tab audio</option>
-      <option value="system">Always system audio (screen share)</option>
-    </select>
-  </label>
-  <div class="hint">On some Windows PCs Netflix plays its audio outside Chrome, so tab audio records silence.
-    Automatic detects this and records system audio instead (Chrome asks you to share your screen once per session).
-    YouTube always records straight from the video, with no prompts.</div>
+    <section>
+      <h2>Subtitles</h2>
+      <label class="row">
+        <span class="name">Subtitle language code<span class="hint">Picked automatically when a video has it, e.g. ja, en, ko.</span></span>
+        <input type="text" id="subtitleLanguage">
+      </label>
+      <label class="row toggle"><span class="name">Prefer closed captions [CC]</span><input type="checkbox" id="preferClosedCaptions"></label>
+      <label class="row"><span class="name">Overlay text size</span><input type="number" id="overlayScale" min="0.5" max="2.5" step="0.1"></label>
+      <label class="row toggle"><span class="name">Subtitle background</span><input type="checkbox" id="overlayBackground"></label>
+      <label class="row"><span class="name">Background opacity (%)</span><input type="number" id="overlayBackgroundOpacity" min="0" max="100" step="5"></label>
+    </section>
+  </main>
 
-  <h2>Subtitles</h2>
-  <label>Subtitle language code <input type="text" id="subtitleLanguage"></label>
-  <label>Prefer closed captions [CC] <input type="checkbox" id="preferClosedCaptions"></label>
-  <label>Overlay text size <input type="number" id="overlayScale" min="0.5" max="2.5" step="0.1"></label>
-  <label>Subtitle background <input type="checkbox" id="overlayBackground"></label>
-  <label>Background opacity (%) <input type="number" id="overlayBackgroundOpacity" min="0" max="100" step="5"></label>
-
-  <p><button id="save">Save</button><span id="saved"></span></p>
-  <p class="hint" style="margin-left:0">Shortcut: Alt+K opens the mining popup. Change it at chrome://extensions/shortcuts.</p>
+  <footer>
+    <div class="footer-inner">
+      <span class="shortcut"><kbd>Alt+K</kbd> opens the mining popup. Change it at chrome://extensions/shortcuts.</span>
+      <span class="save"><span id="saved"></span><button id="save" class="btn-green">Save</button></span>
+    </div>
+  </footer>
 
   <script src="shared/settings.js"></script>
   <script src="options.js"></script>
