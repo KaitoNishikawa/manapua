@@ -73,4 +73,9 @@ document.getElementById('save').addEventListener('click', async () => {
   setTimeout(() => { saved.textContent = ''; }, 2000);
 });
 document.getElementById('test').addEventListener('click', testConnection);
+// chrome:// pages can't be opened by following a normal link, but an extension can open them in a tab.
+document.getElementById('shortcutsLink').addEventListener('click', (e) => {
+  e.preventDefault();
+  chrome.tabs.create({ url: 'chrome://extensions/shortcuts' });
+});
 loadForm();

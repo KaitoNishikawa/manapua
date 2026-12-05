@@ -187,21 +187,44 @@ MP.App = class App {
       // Releases (keyup/keypress) only need hiding from the site; Manapua acts on keydown.
       if (e.type !== 'keydown') {
         if (!['Shift', 'Control', 'Alt', 'Meta'].includes(e.key)) e.stopImmediatePropagation();
+        // Space is a Manapua shortcut on the Record/Edit pages: don't let its release click a focused button.
+        if (e.key === ' ' && (this.step === 'record' || this.step === 'edit') && !this._isTyping(e)) e.preventDefault();
         return;
       }
       if (e.key === 'Escape') { e.stopImmediatePropagation(); this._onEscape(); return; }
-      if (this._audioShortcut(e)) { e.preventDefault(); e.stopImmediatePropagation(); return; }
+      if (this._recordShortcut(e) || this._audioShortcut(e)) { e.preventDefault(); e.stopImmediatePropagation(); return; }
       if (['Shift', 'Control', 'Alt', 'Meta'].includes(e.key)) return;
       e.stopImmediatePropagation();
     };
     document.addEventListener('mousemove', () => { this.lastMove = Date.now(); }, { passive: true, capture: true });
     document.addEventListener('fullscreenchange', () => this._reparent());
     window.addEventListener('resize', () => { if (this.open && this.step === 'select') this._renderSelection(); });
+    // Remember the line hovered with a modifier held (Yomitan scanning): Shift by default, but users can
+    // rebind Yomitan's scan key, so Ctrl, Alt and Meta count too.
     this.overlay.addEventListener('mousemove', (e) => {
-      if (!e.shiftKey) return;
+      if (!(e.shiftKey || e.ctrlKey || e.altKey || e.metaKey)) return;
       const host = e.target.closest && e.target.closest('[data-cue]');
       if (host) this.hover = { i: +host.dataset.cue, at: Date.now() };
     });
+  }
+
+  /** True if the key event is aimed at a text field (so keys type instead of acting as shortcuts). */
+  _isTyping(e) {
+    const t = e.target;
+    return !!(t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable));
+  }
+
+  /**
+   * Record-page shortcut: Space starts the recording (same as the red button). While recording, or when the
+   * button is disabled (tab audio not turned on yet), Space is swallowed and does nothing. Returns true if handled.
+   */
+  _recordShortcut(e) {
+    if (this.step !== 'record' || this.dialog || e.key !== ' ' || e.ctrlKey || e.metaKey || e.altKey) return false;
+    if (this._isTyping(e)) return false;
+    if (e.repeat || this.recording) return true;
+    if (this.captureMode() === 'tab' && !this.armed) return true;
+    this.record();
+    return true;
   }
 
   /**
@@ -211,8 +234,7 @@ MP.App = class App {
    */
   _audioShortcut(e) {
     if (this.step !== 'edit' || this.dialog || !this.rec || !this.rec.editor || this.recording) return false;
-    const t = e.target;
-    if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return false;
+    if (this._isTyping(e)) return false;
     const ed = this.rec.editor;
     const mod = e.ctrlKey || e.metaKey;
     const key = e.key.toLowerCase();
@@ -368,11 +390,11 @@ MP.App = class App {
       await this.loadTrack(track.id);
       return;
     }
-    const lang = this.settings.subtitleLanguage;
-    const imageOnly = info.tracks.some((t) => t.language.startsWith(lang) && t.isImageBased);
+    // _pickTrack falls back to any readable track, so getting here means none of the tracks can be read.
+    const imageOnly = info.tracks.some((t) => t.isImageBased);
     const error = imageOnly
-      ? `This title's ${lang} subtitles are images, which can't be read as text.`
-      : `No "${lang}" subtitles found. Pick a track below, or with the language button next to Mine.`;
+      ? 'This title\'s subtitles are images, which can\'t be read as text.'
+      : 'This title has no subtitles Manapua can read.';
     if (this.media.error !== error) {
       this.media.status = 'error';
       this.media.error = error;
@@ -746,7 +768,7 @@ MP.App = class App {
   /** The editable isolated-sentence bubble on the "make the card" step (one element, kept across renders). */
   _bubble() {
     if (!this.bubbleEl) {
-      const b = MP.el('div', { className: 'mp-bubble', contentEditable: 'plaintext-only', spellcheck: false, title: 'Click to fix the transcription' });
+      const b = MP.el('div', { className: 'mp-bubble', contentEditable: 'plaintext-only', spellcheck: false, title: 'Click to edit the transcription' });
       b.addEventListener('input', () => {
         this.sentenceEdit = { sig: this._selSig(), text: b.textContent.replace(/\s*\n\s*/g, ' ') };
       });
@@ -1326,7 +1348,7 @@ MP.App = class App {
       ]));
     } else {
       parts.push(el('ol', { className: 'mp-steps' }, [
-        el('li', {}, ['Hold ', el('kbd', { text: 'Shift' }), ' and hover the word you want to learn.']),
+        el('li', {}, ['Hold your Yomitan scan key (', el('kbd', { text: 'Shift' }), ' by default) and hover the word you want to learn.']),
         el('li', {}, ['Click ', el('kbd', { text: '＋' }), ' in the Yomitan popup.']),
       ]));
       if (this.ankiOk === false) {
@@ -1434,9 +1456,9 @@ MP.App = class App {
     }
     parts.push(el('div', { className: 'mp-rec-area' }, [
       el('button', {
-        className: 'mp-rec-btn', title: 'Record', disabled: blockedTab, onclick: () => this.record(),
+        className: 'mp-rec-btn', title: 'Record (Space)', disabled: blockedTab, onclick: () => this.record(),
       }, [el('span', { className: 'mp-rec-dot' })]),
-      el('div', { className: 'mp-rec-caption', text: this.rec ? 'Record again' : 'Record' }),
+      el('div', { className: 'mp-rec-caption', text: this.rec ? 'Record again (Space)' : 'Record (Space)' }),
     ]));
     if (blockedTab) {
       parts.push(el('div', { className: 'mp-banner mp-banner-blue' }, [

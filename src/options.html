@@ -150,6 +150,7 @@
       gap: 16px;
     }
     .shortcut { font-size: 13px; color: var(--muted); }
+    .shortcut a { color: var(--blue-dark); font-weight: 700; }
     .shortcut kbd {
       font: inherit;
       font-weight: 700;
@@ -172,32 +173,33 @@
 
     <section>
       <h2>Anki</h2>
-      <label class="row"><span class="name">AnkiConnect URL</span><input type="text" id="ankiUrl"></label>
-      <label class="row">
+      <!-- Rows are divs, not labels: clicking a label's text re-focuses / re-opens its control, so clicking
+           "outside" a text box or dropdown to leave it would jump straight back in. -->
+      <div class="row"><span class="name">AnkiConnect URL</span><input type="text" id="ankiUrl" aria-label="AnkiConnect URL"></div>
+      <div class="row">
         <span class="name">AnkiConnect API key<span class="hint">Only if you set one in AnkiConnect.</span></span>
-        <input type="password" id="ankiApiKey">
-      </label>
-      <label class="row">
+        <input type="password" id="ankiApiKey" aria-label="AnkiConnect API key">
+      </div>
+      <div class="row">
         <span class="name">Deck to watch for new cards<span class="hint">Cards Yomitan adds to this deck are picked up automatically.</span></span>
-        <input type="text" id="watchDeck">
-      </label>
-      <label class="row">
+        <input type="text" id="watchDeck" aria-label="Deck to watch for new cards">
+      </div>
+      <div class="row">
         <span class="name">Sentence field<span class="hint">The field on your Anki card that Manapua inserts your sentence into. Use the field's exact name from your note type.</span></span>
-        <input type="text" id="sentenceField">
-      </label>
-      <label class="row">
+        <input type="text" id="sentenceField" aria-label="Sentence field">
+      </div>
+      <div class="row">
         <span class="name">Audio field<span class="hint">The field on your Anki card that Manapua adds the sentence recording to. Use the field's exact name from your note type.</span></span>
-        <input type="text" id="audioField">
-      </label>
+        <input type="text" id="audioField" aria-label="Audio field">
+      </div>
       <div class="actions"><button id="test" class="btn-white">Test connection</button></div>
       <pre id="testOut" hidden></pre>
     </section>
 
     <section>
       <h2>Audio clips</h2>
-      <label class="row"><span class="name">Padding before (seconds)</span><input type="number" id="padBefore" min="0" max="10" step="0.1"></label>
-      <label class="row"><span class="name">Padding after (seconds)</span><input type="number" id="padAfter" min="0" max="10" step="0.1"></label>
-      <!-- Dropdown rows are divs, not labels: a label re-opens its dropdown when you click it to close it. -->
+      <div class="row"><span class="name">Padding before (seconds)</span><input type="number" id="padBefore" min="0" max="10" step="0.1" aria-label="Padding before (seconds)"></div>
+      <div class="row"><span class="name">Padding after (seconds)</span><input type="number" id="padAfter" min="0" max="10" step="0.1" aria-label="Padding after (seconds)"></div>
       <div class="row">
         <span class="name" id="mp3BitrateName">MP3 bitrate<span class="hint">kbps, mono.</span></span>
         <select id="mp3Bitrate" aria-labelledby="mp3BitrateName">
@@ -222,20 +224,20 @@
 
     <section>
       <h2>Subtitles</h2>
-      <label class="row">
-        <span class="name">Subtitle language code<span class="hint">Picked automatically when a video has it, e.g. ja, en, ko.</span></span>
-        <input type="text" id="subtitleLanguage">
-      </label>
-      <label class="row toggle"><span class="name">Prefer closed captions [CC]</span><input type="checkbox" id="preferClosedCaptions"></label>
-      <label class="row"><span class="name">Overlay text size</span><input type="number" id="overlayScale" min="0.5" max="2.5" step="0.1"></label>
-      <label class="row toggle"><span class="name">Subtitle background</span><input type="checkbox" id="overlayBackground"></label>
-      <label class="row"><span class="name">Background opacity (%)</span><input type="number" id="overlayBackgroundOpacity" min="0" max="100" step="5"></label>
+      <div class="row">
+        <span class="name">Subtitle language code (optional)<span class="hint">Picked automatically when a video has it, e.g. ja, en, ko. Leave empty to use the site's default track.</span></span>
+        <input type="text" id="subtitleLanguage" aria-label="Subtitle language code">
+      </div>
+      <div class="row toggle"><span class="name">Prefer closed captions [CC]</span><input type="checkbox" id="preferClosedCaptions" aria-label="Prefer closed captions"></div>
+      <div class="row"><span class="name">Overlay text size</span><input type="number" id="overlayScale" min="0.5" max="2.5" step="0.1" aria-label="Overlay text size"></div>
+      <div class="row toggle"><span class="name">Subtitle background</span><input type="checkbox" id="overlayBackground" aria-label="Subtitle background"></div>
+      <div class="row"><span class="name">Background opacity (%)</span><input type="number" id="overlayBackgroundOpacity" min="0" max="100" step="5" aria-label="Background opacity (%)"></div>
     </section>
   </main>
 
   <footer>
     <div class="footer-inner">
-      <span class="shortcut"><kbd>Alt+K</kbd> opens the mining popup. Change it at chrome://extensions/shortcuts.</span>
+      <span class="shortcut"><kbd>Alt+K</kbd> opens the mining popup. Change it at <a href="chrome://extensions/shortcuts" id="shortcutsLink">chrome://extensions/shortcuts</a></span>
       <span class="save"><span id="saved"></span><button id="save" class="btn-green">Save</button></span>
     </div>
   </footer>

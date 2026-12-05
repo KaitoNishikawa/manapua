@@ -9,8 +9,8 @@ const MANAPUA_DEFAULTS = {
   watchDeck: 'yomi',
   sentenceField: 'sentence',
   audioField: 'audio',
-  padBefore: 0,
-  padAfter: 0,
+  padBefore: 0.25,
+  padAfter: 0.25,
   mp3Bitrate: 128,
   netflixCapture: 'auto', // 'auto' = system audio only when Netflix plays via Media Foundation; 'tab' | 'system' to force
   subtitleLanguage: 'ja',
