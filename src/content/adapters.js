@@ -42,7 +42,7 @@ MP.adapters = {
     async loadTrack(track) {
       const url = track.url || await MP.pageCall('trackUrl', { id: track.id }, 15000);
       const text = await MP.bg('fetch-text', { url });
-      return MP.subs.parseAny(text);
+      return MP.subs.parseAny(text, { lang: track.language });
     },
 
     /** Netflix only mounts the timeline while its controls are showing. */
@@ -84,7 +84,7 @@ MP.adapters = {
     /** Get (capturing if needed) and parse a caption track. */
     async loadTrack(track) {
       const text = await MP.pageCall('trackText', { id: track.id }, 20000);
-      return MP.subs.parseAny(text, { isAuto: !!track.isAuto });
+      return MP.subs.parseAny(text, { isAuto: !!track.isAuto, lang: track.language });
     },
 
     /** YouTube marks hidden controls with .ytp-autohide on the player. */

@@ -563,7 +563,7 @@ MP.App = class App {
    * in common (a seek, a fresh line), the swap is instant.
    */
   _renderOverlayCues(active, cues) {
-    const win = this.ovWindow;
+    const win = this._applyLang(this.ovWindow);
     const textOf = (n) => n.querySelector('.mp-ov-text');
     const old = new Map([...win.querySelectorAll(':scope > .mp-ov-cue[data-cue]')].map((n) => [+n.dataset.cue, n]));
     const animate = active.some((i) => old.has(i)) && !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -699,6 +699,18 @@ MP.App = class App {
   }
 
   /**
+   * Tag an element showing subtitle text with the track's language and direction, so Chrome uses the right
+   * fonts (Chinese vs Japanese glyphs, Korean) and lays Arabic/Hebrew out right to left. Returns the element.
+   */
+  _applyLang(node) {
+    const track = this.media.tracks.find((t) => t.id === this.media.trackId);
+    const lang = (track && track.language) || '';
+    if (lang) node.lang = lang; else node.removeAttribute('lang');
+    if (MP.subs.isRtl(lang)) node.dir = 'rtl'; else node.removeAttribute('dir');
+    return node;
+  }
+
+  /**
    * What goes between subtitle lines in a multi-line sentence: a full-width space for Japanese and Chinese
    * (scripts written without spaces), a normal space for every other language.
    */
@@ -732,7 +744,7 @@ MP.App = class App {
       this.bubbleEl = b;
     }
     if (document.activeElement !== this.bubbleEl) this.bubbleEl.textContent = this._finalSentence();
-    return this.bubbleEl;
+    return this._applyLang(this.bubbleEl);
   }
 
   /** Key identifying which lines are selected (recording covers whole lines). */
@@ -749,6 +761,7 @@ MP.App = class App {
       MP.el('span', { className: 'mp-text', 'data-cue': i, text: c.text }),
     ]));
     this.lines.replaceChildren(...this.rows);
+    this._applyLang(this.lines);
   }
 
   /** Text node of a transcript row. */
@@ -1397,7 +1410,7 @@ MP.App = class App {
     const el = MP.el;
     const parts = [
       this._heading('Record the audio', 'Drag the blue handles to change where the recording starts and ends.'),
-      el('div', { className: 'mp-sentence-small', text: this._finalSentence() }),
+      this._applyLang(el('div', { className: 'mp-sentence-small', text: this._finalSentence() })),
       this._timelineBlock(),
     ];
     const mode = this.captureMode();
@@ -1431,7 +1444,7 @@ MP.App = class App {
     const el = MP.el;
     const parts = [
       this._heading('Edit the audio'),
-      el('div', { className: 'mp-sentence-small', text: this._finalSentence() }),
+      this._applyLang(el('div', { className: 'mp-sentence-small', text: this._finalSentence() })),
     ];
     if (!this.rec) return parts;
     this.staleEl = el('div', {
@@ -1492,9 +1505,9 @@ MP.App = class App {
     const fields = Object.entries(computed).map(([name, value]) => {
       let body;
       if (name === this.settings.sentenceField) {
-        body = el('textarea', {
+        body = this._applyLang(el('textarea', {
           className: 'mp-sentence-edit', value: p.sentence, rows: 2, oninput: (e) => { p.sentence = e.target.value; },
-        });
+        }));
       } else {
         body = el('div', { className: 'mp-field-body' });
         for (const part of value.split(/(\[sound:[^\]]+\])/)) {

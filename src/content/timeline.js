@@ -177,7 +177,7 @@ MP.Timeline = class Timeline {
     const top = 16;
     const h = cssH - 40;
     g.textBaseline = 'middle';
-    g.font = '12px "BIZ UDGothic", "Yu Gothic UI", "Meiryo", sans-serif';
+    g.font = '12px "Roboto", "Segoe UI", Arial, "Yu Gothic UI", "Meiryo", "Hiragino Sans", "Noto Sans JP", sans-serif';
     this.cues.forEach((cue, i) => {
       if (cue.end < this.viewStart || cue.start > this.viewStart + this.viewLen) return;
       const x0 = this._xOf(cue.start);

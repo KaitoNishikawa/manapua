@@ -26,12 +26,14 @@ html.mp-hide-native .ytp-caption-window-container {
   inset: 0;
   pointer-events: none;
   z-index: 2147483000; /* below Yomitan's popup (max int) */
-  font-family: "Nunito", "M PLUS Rounded 1c", "BIZ UDGothic", "Yu Gothic UI", "Meiryo", "Hiragino Sans", system-ui, sans-serif;
+  /* Latin fonts first, then Japanese: the browser picks per character, so English gets a proportional sans
+   * and Japanese gets Yu Gothic/Hiragino (BIZ UDGothic's Latin letters are fixed-width). */
+  font-family: "Roboto", "Segoe UI", Arial, "Yu Gothic UI", "Meiryo", "Hiragino Sans", "Noto Sans JP", sans-serif;
   font-size: 16px;
   line-height: 1.45;
   color: var(--mp-text);
   letter-spacing: normal;
-  text-align: left;
+  text-align: start; /* follows dir: right-aligned for Arabic/Hebrew text */
 }
 #mp-root *,
 #mp-root *::before,
@@ -45,12 +47,12 @@ html.mp-hide-native .ytp-caption-window-container {
   position: fixed;
   inset: 0;
   pointer-events: none;
-  font-family: "Nunito", "M PLUS Rounded 1c", "BIZ UDGothic", "Yu Gothic UI", "Meiryo", "Hiragino Sans", system-ui, sans-serif;
+  font-family: "Roboto", "Segoe UI", Arial, "Yu Gothic UI", "Meiryo", "Hiragino Sans", "Noto Sans JP", sans-serif;
   font-size: 16px;
   line-height: 1.45;
   color: #3c3c3c;
   letter-spacing: normal;
-  text-align: left;
+  text-align: start;
 }
 #mp-layer.mp-in-player { position: absolute; z-index: 60; }
 #mp-layer *,

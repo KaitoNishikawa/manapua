@@ -10,20 +10,33 @@ function mpAttr(el, localName) {
   return null;
 }
 
+/** Languages written right to left (by primary subtag). */
+const MP_RTL_LANGS = new Set(['ar', 'he', 'iw', 'fa', 'ur', 'yi', 'ps', 'ckb', 'dv', 'sd', 'ug']);
+
+/** True if a language code (e.g. "ar", "he-IL") is written right to left. */
+MP.subs.isRtl = function isRtl(lang) {
+  return MP_RTL_LANGS.has(String(lang || '').toLowerCase().split('-')[0]);
+};
+
+// Set by parseAny for the duration of one (synchronous) parse: keep direction marks for RTL tracks.
+let mpKeepBidi = false;
+
 /**
- * Tidy a subtitle line: drop invisible direction marks and collapse whitespace. Inline furigana such as
+ * Tidy a subtitle line: drop zero-width characters and collapse whitespace. Invisible direction marks are
+ * dropped too (Netflix sprinkles them into Japanese subtitles), except when `keepBidi` is set: right-to-left
+ * languages need them to place punctuation and embedded Latin/numbers correctly. Inline furigana such as
  * 石田（いしだ） is kept on purpose: it's there because the kanji (usually a name) isn't guessable.
  */
-MP.subs.cleanLine = function cleanLine(s) {
+MP.subs.cleanLine = function cleanLine(s, keepBidi = false) {
   return s
-    .replace(/[​-‏‪-‮⁦-⁩﻿]/g, '') // invisible direction marks Netflix inserts
+    .replace(keepBidi ? /[​﻿]/g : /[​-‏‪-‮⁦-⁩﻿]/g, '')
     .replace(/[ \t\r\n]+/g, ' ')
     .trim();
 };
 
 /** Build a cue from timing and raw lines; returns null if it has no text. */
 function mpMakeCue(start, end, rawLines) {
-  const lines = rawLines.map(MP.subs.cleanLine).filter(Boolean);
+  const lines = rawLines.map((l) => MP.subs.cleanLine(l, mpKeepBidi)).filter(Boolean);
   if (!lines.length || !(end > start)) return null;
   return { start, end, lines, text: lines.join(' ') };
 }
@@ -190,16 +203,21 @@ MP.subs.parseYtSrv3 = function parseYtSrv3(text, isAuto) {
   return mpTrimRolling(mpFinish(cues), isAuto);
 };
 
-/** Detect the format of a subtitle file and parse it. */
-MP.subs.parseAny = function parseAny(text, { isAuto = false } = {}) {
+/** Detect the format of a subtitle file and parse it. `lang` is the track's language (keeps RTL marks). */
+MP.subs.parseAny = function parseAny(text, { isAuto = false, lang = '' } = {}) {
   const t = text.trimStart();
-  if (t.startsWith('{')) return MP.subs.parseYtJson3(t, isAuto);
-  if (t.startsWith('WEBVTT')) return MP.subs.parseVtt(t);
-  if (t.startsWith('<')) {
-    if (/<timedtext[\s>]/.test(t.slice(0, 500))) return MP.subs.parseYtSrv3(t, isAuto);
-    return MP.subs.parseTtml(t);
+  mpKeepBidi = MP.subs.isRtl(lang);
+  try {
+    if (t.startsWith('{')) return MP.subs.parseYtJson3(t, isAuto);
+    if (t.startsWith('WEBVTT')) return MP.subs.parseVtt(t);
+    if (t.startsWith('<')) {
+      if (/<timedtext[\s>]/.test(t.slice(0, 500))) return MP.subs.parseYtSrv3(t, isAuto);
+      return MP.subs.parseTtml(t);
+    }
+    throw new Error('Unknown subtitle format');
+  } finally {
+    mpKeepBidi = false;
   }
-  throw new Error('Unknown subtitle format');
 };
 
 /** Index of the cue to treat as "current" at time t: an active cue, else the most recent one that started. */

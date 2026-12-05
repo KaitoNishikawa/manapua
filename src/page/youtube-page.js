@@ -99,7 +99,7 @@
           isDefault: i === defaultIdx,
           id: `${t.languageCode}|${t.kind || ''}`,
           language: (t.languageCode || '').toLowerCase(),
-          label: trackName(t) + (t.kind === 'asr' ? ' (auto-generated)' : ''),
+          label: trackName(t), // YouTube's own name, as-is (it already says "(auto-generated)" where relevant)
           isCC: false,
           isAuto: t.kind === 'asr',
           usable: true,
