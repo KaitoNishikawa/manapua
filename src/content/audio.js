@@ -18,6 +18,15 @@ MP.mixToMono = function mixToMono(buffer) {
   return out;
 };
 
+/** Scale a decoded recording's samples in place by `gain` (e.g. the player volume, 0–1). */
+MP.applyGain = function applyGain(buffer, gain) {
+  if (!Number.isFinite(gain) || gain <= 0 || Math.abs(gain - 1) < 1e-3) return;
+  for (let ch = 0; ch < buffer.numberOfChannels; ch++) {
+    const d = buffer.getChannelData(ch);
+    for (let i = 0; i < d.length; i++) d[i] *= gain;
+  }
+};
+
 /** True if a recording is (near) digital silence, e.g. tab capture of Media Foundation playback. */
 MP.isSilent = function isSilent(buffer, threshold = 0.0005) {
   for (let c = 0; c < buffer.numberOfChannels; c++) {

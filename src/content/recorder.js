@@ -17,7 +17,8 @@ async function mpWaitForSeek(adapter, target) {
 /**
  * Record the media range [t0, t1] (seconds) with capture mode 'tab' or 'system' (see capture.js).
  * onProgress(fraction) is called while recording.
- * Returns { bytes, mimeType, mediaStart, mediaEnd, warnings } where mediaStart is the video time at recording time 0.
+ * Returns { bytes, mimeType, mediaStart, mediaEnd, warnings, gain } where mediaStart is the video time at recording
+ * time 0 and gain is the volume factor to apply after decoding (the player volume in 'element' mode, else 1).
  */
 MP.recordRange = async function recordRange(adapter, t0, t1, onProgress = () => {}, mode = 'tab') {
   if (!(await MP.capture.isReady(mode))) {
@@ -56,6 +57,10 @@ MP.recordRange = async function recordRange(adapter, t0, t1, onProgress = () => 
     if (!reached) throw new Error('Playback did not reach the start of the clip (buffering?). Try again.');
 
     const before = adapter.getVideo().currentTime;
+    // captureStream() ('element' mode) records the media before the element's volume is applied, so remember
+    // the player volume (YouTube's slider, and its loudness normalization) to scale the clip to what was heard.
+    // Tab and system capture already include it.
+    const gain = mode === 'element' ? adapter.getVideo().volume : 1;
     await MP.capture.start(mode);
     started = true;
     const after = adapter.getVideo().currentTime;
@@ -79,7 +84,7 @@ MP.recordRange = async function recordRange(adapter, t0, t1, onProgress = () => 
     await adapter.pause();
     if (!done) throw new Error('Recording timed out (video stalled?). Try again.');
     if (stalls) warnings.push('The video buffered during recording, so the audio may have a gap.');
-    return { bytes: res.bytes, mimeType: res.mimeType, mediaStart, mediaEnd, warnings };
+    return { bytes: res.bytes, mimeType: res.mimeType, mediaStart, mediaEnd, warnings, gain };
   } finally {
     if (started) {
       await MP.capture.cancel(mode).catch(() => {});

@@ -3,7 +3,10 @@
  * The real handler is installed later by ui.js as globalThis.manapuaKeyHandler. */
 'use strict';
 
-window.addEventListener('keydown', (e) => {
-  const handler = globalThis.manapuaKeyHandler;
-  if (handler) handler(e);
-}, true);
+// keyup/keypress too: YouTube acts on some keys (like Space) when they're released, not pressed.
+for (const type of ['keydown', 'keyup', 'keypress']) {
+  window.addEventListener(type, (e) => {
+    const handler = globalThis.manapuaKeyHandler;
+    if (handler) handler(e);
+  }, true);
+}

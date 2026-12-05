@@ -171,6 +171,11 @@ MP.App = class App {
     // because stopping propagation doesn't block the default action.
     globalThis.manapuaKeyHandler = (e) => {
       if (!this.open || !this.settings.enabled) return;
+      // Releases (keyup/keypress) only need hiding from the site; Manapua acts on keydown.
+      if (e.type !== 'keydown') {
+        if (!['Shift', 'Control', 'Alt', 'Meta'].includes(e.key)) e.stopImmediatePropagation();
+        return;
+      }
       if (e.key === 'Escape') { e.stopImmediatePropagation(); this._onEscape(); return; }
       if (this._audioShortcut(e)) { e.preventDefault(); e.stopImmediatePropagation(); return; }
       if (['Shift', 'Control', 'Alt', 'Meta'].includes(e.key)) return;
@@ -1029,6 +1034,7 @@ MP.App = class App {
         this._render();
         return;
       }
+      MP.applyGain(buffer, r.gain); // match the player's volume (YouTube records before the volume is applied)
       const spans = cues.slice(s, e + 1).map((c) => ({ start: c.start - r.mediaStart, end: c.end - r.mediaStart }));
       this._dropRecording();
       const thumb = MP.el('div', { className: 'mp-wave-thumb' });
