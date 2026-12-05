@@ -7,6 +7,7 @@
 
 const MP_HOVER_TTL = 120000; // a Shift-hovered overlay line counts as "the word's line" for 2 minutes
 const MP_FAB_IDLE = 2500; // fallback only: hide the Mine button this long after the cursor stops moving
+const MP_OVERLAY_KEY = 'manapua.overlayOn'; // this tab's 字 switch, in the page's sessionStorage (per tab)
 /** The three user-facing steps and which internal steps belong to each. */
 const MP_STAGES = [
   { label: 'Sentence', steps: ['select', 'card'] },
@@ -43,6 +44,10 @@ MP.App = class App {
   constructor(adapter, settings) {
     this.adapter = adapter;
     this.settings = settings;
+    // The 字 switch is per tab: this tab's own choice (kept across reloads), else the last choice made anywhere.
+    let saved = null;
+    try { saved = sessionStorage.getItem(MP_OVERLAY_KEY); } catch (e) { /* storage blocked */ }
+    this.overlayOn = saved === null ? settings.overlayEnabled !== false : saved === '1';
     this.media = { key: null, title: '', tracks: [], trackId: null, cues: [], status: 'idle', error: '' };
     this.open = false;
     this.step = 'select';
@@ -147,11 +152,10 @@ MP.App = class App {
     this._applyEnabled();
   }
 
-  /** The toolbar popup's On/Off switch: off hides everything Manapua adds and gives back the site's subtitles. */
+  /** The toolbar popup's On/Off switch: off hides everything Manapua adds to the page. */
   _applyEnabled() {
     this.root.style.display = this.settings.enabled ? '' : 'none';
     this.layer.style.display = this.settings.enabled ? '' : 'none'; // may live inside the player, outside root
-    this._updateNativeSubs();
   }
 
   /** Global listeners: event isolation from the player, cursor tracking, fullscreen, overlay hover. */
@@ -381,7 +385,6 @@ MP.App = class App {
     this.hover = null;
     if (this.open) this.closeModal();
     this._resetFlow();
-    this._updateNativeSubs();
   }
 
   /**
@@ -423,7 +426,6 @@ MP.App = class App {
       this.media.status = 'error';
       this.media.error = e.message;
     }
-    this._updateNativeSubs();
     if (this.open) {
       this._resetFlow();
       this.step = 'select';
@@ -433,19 +435,22 @@ MP.App = class App {
     }
   }
 
-  /** Turn manapua's subtitle overlay on/off (saved). With it off, the site's own subtitles show again. */
+  /**
+   * Turn Manapua's subtitle overlay on/off in this tab only (other tabs keep theirs). The site's own subtitles
+   * are never touched: they're the user's to turn on or off. Also saved as the starting state for later tabs.
+   */
   toggleOverlay() {
-    const on = !this.settings.overlayEnabled;
-    this.settings.overlayEnabled = on;
-    MP.saveSetting({ overlayEnabled: on });
+    const on = !this.overlayOn;
+    this.overlayOn = on;
+    try { sessionStorage.setItem(MP_OVERLAY_KEY, on ? '1' : '0'); } catch (e) { /* storage blocked */ }
+    MP.saveSetting({ overlayEnabled: on }); // other tabs ignore this; it's only their default when they start
     this._lastOverlayKey = null;
-    this._updateNativeSubs();
     this._renderSubsToggle();
   }
 
-  /** Reflect the overlay setting on the toggle button. */
+  /** Reflect this tab's overlay state on the toggle button. */
   _renderSubsToggle() {
-    const on = !!this.settings.overlayEnabled;
+    const on = this.overlayOn;
     this.subsToggle.classList.toggle('mp-off', !on);
     this.subsToggle.title = on ? 'Hide Manapua subtitles' : 'Show Manapua subtitles';
   }
@@ -481,7 +486,7 @@ MP.App = class App {
         disabled: !t.usable,
         onclick: () => {
           this._toggleTrackMenu(false);
-          if (!this.settings.overlayEnabled) this.toggleOverlay(); // picking a track means "show me these"
+          if (!this.overlayOn) this.toggleOverlay(); // picking a track means "show me these"
           if (!current) this.loadTrack(t.id);
         },
       }, [
@@ -495,11 +500,6 @@ MP.App = class App {
     );
   }
 
-  /** Hide Netflix/YouTube's own subtitles while our overlay is showing. */
-  _updateNativeSubs() {
-    const hide = this.settings.enabled && this.settings.overlayEnabled && this.settings.hideNativeSubs && this.media.cues.length > 0;
-    document.documentElement.classList.toggle('mp-hide-native', hide);
-  }
 
   // ============================================================ Per-frame: overlay + Mine button
 
@@ -543,7 +543,7 @@ MP.App = class App {
     }
 
     const cues = this.media.cues;
-    if (!onPage || !cues.length || this.open || !this.settings.overlayEnabled) {
+    if (!onPage || !cues.length || this.open || !this.overlayOn) {
       if (this._lastOverlayKey !== '') { this.ovWindow.replaceChildren(); this._lastOverlayKey = ''; }
     } else {
       const active = MP.subs.visibleAt(cues, video.currentTime);

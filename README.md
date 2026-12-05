@@ -16,11 +16,11 @@ A Chrome extension for sentence mining Japanese from **Netflix** and **YouTube**
 2. Anki must be running with AnkiConnect. The first time Manapua talks to Anki, Anki asks whether to allow it. Click **Yes**.
 3. Optional: click the toolbar icon, then **⚙ Settings** (or right-click the icon and choose **Manapua settings**), and click **Test connection**.
 
-Clicking the toolbar icon opens a small popup with an **On/Off** switch. Off hides everything Manapua adds to the video page and brings back the site's own subtitles.
+Clicking the toolbar icon opens a small popup with an **On/Off** switch. Off hides everything Manapua adds to the video page.
 
 ## Workflow
 
-1. Watch with Manapua's subtitles. Shift+hover any word for a Yomitan definition without leaving the video. The round **字** button next to Mine turns Manapua's subtitles on and off. When they're off, the site's own subtitles show again. The round language button (e.g. **JA**) lists every subtitle track the video has; pick one to use it for this video. Manapua picks a track automatically: your Subtitle language from Settings if the video has it, otherwise the site's own default track, otherwise a human-made track over an auto-generated one.
+1. Watch with Manapua's subtitles. Shift+hover any word for a Yomitan definition without leaving the video. The round **字** button next to Mine turns Manapua's subtitles on and off in that tab only (new tabs start from your last choice). Manapua never touches the site's own subtitles: turn those on or off in the player as usual. The round language button (e.g. **JA**) lists every subtitle track the video has; pick one to use it for this video. Manapua picks a track automatically: your Subtitle language from Settings if the video has it, otherwise the site's own default track, otherwise a human-made track over an auto-generated one.
 2. When you want a word, click the green **Mine** button on the video, or press **Alt+K**. The button appears and fades with the player's own controls. The video pauses and the popup opens.
 3. **Select the sentence.** The line you Shift-hovered (or the line at the playhead) is pre-selected. Drag the blue handles to grow or shrink the selection, or tap a line to select it. Click **Confirm sentence**.
 4. **Make the card.** The popup shows only your sentence. Click it to fix any transcription mistakes; your edit is what goes on the card. Shift+hover the word and click **＋** in Yomitan. Manapua spots the new card in deck `yomi`. Click **Continue**.

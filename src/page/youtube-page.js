@@ -111,13 +111,20 @@
       return { ready: true, mediaKey: videoId, title, tracks };
     },
 
-    /** Return the caption file text for a track, turning that track on in the player if we haven't seen it yet. */
+    /**
+     * Return the caption file text for a track. If YouTube hasn't downloaded it yet, briefly switch the player's
+     * captions to that track so it does, then put the player's captions back exactly as the user had them
+     * (Manapua never leaves YouTube's own subtitles changed).
+     */
     async trackText({ id }) {
       const [lang, kind] = id.split('|');
       let hit = findCaptured(lang, kind);
       if (hit) return hit.text;
       const p = player();
       if (!p) throw new Error('YouTube player not ready');
+      let previous = null; // the user's caption track, or null/empty when captions were off
+      try { previous = p.getOption('captions', 'track'); } catch (e) { /* captions module not loaded: off */ }
+      const wasOn = !!(previous && previous.languageCode);
       try { p.loadModule('captions'); } catch (e) { /* ignore */ }
       let trackObj = null;
       try {
@@ -125,10 +132,20 @@
         trackObj = list.find((t) => t.languageCode === lang && ((t.kind || '') === kind))
           || list.find((t) => t.languageCode === lang) || null;
       } catch (e) { /* ignore */ }
-      try { p.setOption('captions', 'track', trackObj || { languageCode: lang }); } catch (e) { /* ignore */ }
-      for (let i = 0; i < 50 && !hit; i++) {
-        await sleep(200);
-        hit = findCaptured(lang, kind) || (kind === '' ? null : findCaptured(lang, ''));
+      try {
+        try { p.setOption('captions', 'track', trackObj || { languageCode: lang }); } catch (e) { /* ignore */ }
+        for (let i = 0; i < 50 && !hit; i++) {
+          await sleep(200);
+          hit = findCaptured(lang, kind) || (kind === '' ? null : findCaptured(lang, ''));
+        }
+      } finally {
+        try {
+          if (wasOn) p.setOption('captions', 'track', previous);
+          else {
+            p.setOption('captions', 'track', {});
+            p.unloadModule('captions');
+          }
+        } catch (e) { /* ignore */ }
       }
       if (!hit) {
         throw new Error('Could not get captions. Turn on captions (CC button) in YouTube, choose this language, then reload the track.');

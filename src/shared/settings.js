@@ -16,8 +16,7 @@ const MANAPUA_DEFAULTS = {
   netflixCapture: 'auto', // 'auto' = system audio only when Netflix plays via Media Foundation; 'tab' | 'system' to force
   subtitleLanguage: 'ja',
   preferClosedCaptions: false,
-  overlayEnabled: true,
-  hideNativeSubs: true,
+  overlayEnabled: true, // last 字 choice: the starting state for new tabs (each tab then keeps its own)
   overlayScale: 1,
 };
 
