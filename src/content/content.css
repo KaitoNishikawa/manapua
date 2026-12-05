@@ -53,14 +53,27 @@ html.mp-hide-native .ytp-caption-window-container {
   pointer-events: none;
   transition: bottom 0.25s ease;
 }
+/* The caption window: cue boxes stack with no gap and square corners, so two lines share one background.
+ * It clips the text that scrolls inside the (static) boxes when rolling captions advance. */
+.mp-ov-window {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  max-width: 92%;
+  overflow: hidden;
+}
 .mp-ov-cue {
   pointer-events: auto;
-  display: inline-block;
-  max-width: 92%;
+  max-width: 100%;
   padding: 0.05em 0.35em;
-  border-radius: 0.2em;
-  background: rgba(0, 0, 0, 0.35);
+  background: rgba(0, 0, 0, 0.6);
   cursor: text;
+}
+.mp-ov-ghost {
+  position: absolute;
+  margin: 0;
+  pointer-events: none;
 }
 .mp-ov-line {
   color: #fff;

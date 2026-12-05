@@ -65,6 +65,9 @@ MP.adapters = {
     // YouTube's controls are a thin strip, so the Mine button sits just above the progress bar instead of
     // at the default height (tuned for Netflix's taller controls).
     fabAboveControls: true,
+    // Subtitle gap above the video's bottom edge (fraction of video height) while the controls are hidden,
+    // matching where YouTube's own captions sit. Netflix uses the default in ui.js.
+    subsBottom: 0.03,
 
     /** True on a YouTube watch page. */
     isWatchPage() { return location.pathname === '/watch'; },

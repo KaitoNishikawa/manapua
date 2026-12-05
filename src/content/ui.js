@@ -85,7 +85,9 @@ MP.App = class App {
   /** Create the static DOM: overlay, Mine button, popup shell, transcript with selection handles, toast. */
   _buildDom() {
     const el = MP.el;
-    this.overlay = el('div', { id: 'mp-overlay' });
+    // The caption "window": holds the cue boxes (static backgrounds) and clips the text scrolling inside them.
+    this.ovWindow = el('div', { className: 'mp-ov-window' });
+    this.overlay = el('div', { id: 'mp-overlay' }, [this.ovWindow]);
     this.fab = el('button', { id: 'mp-fab', title: 'Mine this sentence (Alt+K)', onclick: () => this.openModal() }, [
       el('span', { className: 'mp-fab-plus', text: '+' }), 'Mine',
     ]);
@@ -458,17 +460,74 @@ MP.App = class App {
 
     const cues = this.media.cues;
     if (!onPage || !cues.length || this.open || !this.settings.overlayEnabled) {
-      if (this._lastOverlayKey !== '') { this.overlay.replaceChildren(); this._lastOverlayKey = ''; }
+      if (this._lastOverlayKey !== '') { this.ovWindow.replaceChildren(); this._lastOverlayKey = ''; }
     } else {
       const active = MP.subs.visibleAt(cues, video.currentTime);
       const key = active.join(',');
       if (key !== this._lastOverlayKey) {
         this._lastOverlayKey = key;
-        this.overlay.replaceChildren(...active.map((i) => MP.el('div', { className: 'mp-ov-cue', 'data-cue': i },
-          cues[i].lines.map((line) => MP.el('div', { className: 'mp-ov-line', text: line })))));
+        this._renderOverlayCues(active, cues);
       }
     }
     if (onPage) this._positionOnVideo(video, controls);
+  }
+
+  /**
+   * Show the given cues in the caption window. When a line stays on screen (rolling captions), animate it
+   * like YouTube: the dark boxes stay put and only the text scrolls up inside the window, which clips it, so
+   * the new line rises in from the bottom edge and the old top line leaves through the top edge. With nothing
+   * in common (a seek, a fresh line), the swap is instant.
+   */
+  _renderOverlayCues(active, cues) {
+    const win = this.ovWindow;
+    const textOf = (n) => n.querySelector('.mp-ov-text');
+    const old = new Map([...win.querySelectorAll(':scope > .mp-ov-cue[data-cue]')].map((n) => [+n.dataset.cue, n]));
+    const animate = active.some((i) => old.has(i)) && !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (!animate) {
+      win.replaceChildren(...active.map((i) => this._overlayCueEl(i, cues)));
+      return;
+    }
+    // Where each line's text is now (mid-scroll positions included, so a quick second scroll stays smooth).
+    const before = new Map();
+    for (const [i, n] of old) before.set(i, textOf(n).getBoundingClientRect());
+    const leaving = [...old].filter(([i]) => !active.includes(i));
+    for (const [, n] of leaving) n.remove();
+    const nodes = active.map((i) => old.get(i) || this._overlayCueEl(i, cues));
+    win.append(...nodes);
+    for (const n of nodes) textOf(n).getAnimations().forEach((a) => a.cancel());
+
+    const ms = 300;
+    const easing = 'cubic-bezier(0.4, 0, 0.2, 1)'; // gentle ease-in-out: starts and settles softly
+    // One scroll distance for all text: how far the first kept line moved. Kept, new and departing text all
+    // travel exactly that far on the same curve, so it scrolls as one piece.
+    const anchor = nodes.find((n) => before.has(+n.dataset.cue));
+    const shift = before.get(+anchor.dataset.cue).top - textOf(anchor).getBoundingClientRect().top;
+    if (Math.abs(shift) < 0.5) return;
+    for (const n of nodes) {
+      textOf(n).animate([{ transform: `translateY(${shift}px)` }, { transform: 'none' }], { duration: ms, easing });
+    }
+    // Departing text (no box): left at its old spot and scrolled up out through the window's top edge.
+    const winRect = win.getBoundingClientRect();
+    for (const [i, n] of leaving) {
+      const r = before.get(i);
+      const t = textOf(n);
+      t.getAnimations().forEach((a) => a.cancel());
+      t.classList.add('mp-ov-ghost');
+      Object.assign(t.style, { left: `${r.left - winRect.left}px`, top: `${r.top - winRect.top}px`, width: `${r.width}px` });
+      win.append(t);
+      t.animate([{ transform: 'none' }, { transform: `translateY(${-shift}px)` }], { duration: ms, easing })
+        .onfinish = () => t.remove();
+    }
+  }
+
+  /**
+   * One overlay cue: a box (the static dark background, tagged with the cue index for Shift-hover and mining)
+   * around a text block that scrolls.
+   */
+  _overlayCueEl(i, cues) {
+    return MP.el('div', { className: 'mp-ov-cue', 'data-cue': i }, [
+      MP.el('div', { className: 'mp-ov-text' }, cues[i].lines.map((line) => MP.el('div', { className: 'mp-ov-line', text: line }))),
+    ]);
   }
 
   /**
@@ -478,7 +537,7 @@ MP.App = class App {
   _positionOnVideo(video, controls) {
     const r = video.getBoundingClientRect();
     const fontPx = Math.max(16, r.height * 0.048 * (this.settings.overlayScale || 1));
-    let bottom = Math.max(0, window.innerHeight - r.bottom + r.height * 0.09);
+    let bottom = Math.max(0, window.innerHeight - r.bottom + r.height * (this.adapter.subsBottom ?? 0.09));
     if (controls.visible && controls.top !== null) {
       bottom = Math.max(bottom, window.innerHeight - controls.top + r.height * 0.03);
       this._ctrlTop = controls.top; // remembered so the Mine button doesn't jump while the controls fade out
