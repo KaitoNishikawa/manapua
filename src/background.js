@@ -79,6 +79,16 @@ async function armTab(tabId) {
   return { wasArmed: false };
 }
 
+// Right-click the toolbar icon -> "manapua settings".
+chrome.runtime.onInstalled.addListener(() => {
+  chrome.contextMenus.removeAll(() => {
+    chrome.contextMenus.create({ id: 'manapua-settings', title: 'manapua settings', contexts: ['action'] });
+  });
+});
+chrome.contextMenus.onClicked.addListener((info) => {
+  if (info.menuItemId === 'manapua-settings') chrome.runtime.openOptionsPage();
+});
+
 chrome.action.onClicked.addListener(async (tab) => {
   if (!tab || !tab.id || !SUPPORTED_URL.test(tab.url || '')) {
     chrome.runtime.openOptionsPage();

@@ -4,7 +4,7 @@
   "version": "0.1.0",
   "description": "Sentence mining from Netflix and YouTube: transcript sidebar, audio clip capture and editing, attached to the Anki cards Yomitan creates.",
   "minimum_chrome_version": "116",
-  "permissions": ["tabCapture", "offscreen", "storage"],
+  "permissions": ["tabCapture", "offscreen", "storage", "contextMenus"],
   "host_permissions": [
     "http://127.0.0.1/*",
     "http://localhost/*",
@@ -52,6 +52,7 @@
         "src/content/subtitles.js",
         "src/content/adapters.js",
         "src/content/audio.js",
+        "src/content/timeline.js",
         "src/content/capture.js",
         "src/content/recorder.js",
         "src/content/anki.js",

@@ -14,15 +14,15 @@ A Chrome extension for sentence mining Japanese from **Netflix** and **YouTube**
    `\\wsl.localhost\Ubuntu\home\nishikawak\projects\manapua`.
    If Chrome refuses to load from a WSL path, copy the folder to a Windows path and load that copy.
 2. Anki must be running with AnkiConnect. The first time manapua talks to Anki, Anki asks whether to allow it. Click **Yes**.
-3. Optional: open manapua's **Options** (right-click the toolbar icon) and click **Test connection**.
+3. Optional: right-click the toolbar icon, choose **manapua settings**, and click **Test connection**.
 
 ## Workflow
 
 1. Watch with manapua's subtitles. Shift+hover any word for a Yomitan definition without leaving the video. The round **字** button next to Mine turns manapua's subtitles on and off. When they're off, the site's own subtitles show again.
 2. When you want a word, click the green **Mine** button on the video, or press **Alt+K**. The button appears and fades with the player's own controls. The video pauses and the popup opens.
 3. **Select the sentence.** The line you Shift-hovered (or the line at the playhead) is pre-selected. Drag the blue handles to grow or shrink the selection, or tap a line to select it. Click **Confirm sentence**.
-4. **Make the card.** The popup shows only your sentence. Shift+hover the word and click **＋** in Yomitan. manapua spots the new card in deck `yomi`. Click **Continue**.
-5. **Record.** Click the red button. The video jumps back and plays the lines (whole subtitles, plus 0.5 s on each side) while manapua records them.
+4. **Make the card.** The popup shows only your sentence. Click it to fix any transcription mistakes; your edit is what goes on the card. Shift+hover the word and click **＋** in Yomitan. manapua spots the new card in deck `yomi`. Click **Continue**.
+5. **Record.** A strip of the video's timeline shows the subtitle lines, with yours in yellow. Drag its blue handles if the subtitle timing is off. It zooms and scrolls like the waveform, and **Reset to subtitle timing** puts the handles back. Click the red button. The video jumps back and plays the lines (whole subtitles, plus 0.5 s on each side) while manapua records them.
    - **Space** plays and pauses; playback resumes where you paused. Clicking the waveform moves the playhead, and keeps playing only if it was already playing.
    - Drag across the waveform to select a part, then **✂ Cut** it (or press **Delete**/**Backspace**) or **Keep only** that part.
    - **Trim to sentence** cuts the padding down to the subtitle timing.

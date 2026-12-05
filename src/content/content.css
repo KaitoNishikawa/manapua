@@ -399,6 +399,8 @@ html.mp-hide-native .ytp-caption-window-container {
   line-height: 1.6;
   color: var(--mp-text);
   box-shadow: 0 4px 0 var(--mp-line);
+  cursor: text;
+  outline: none;
 }
 .mp-steps {
   margin: 0 0 16px;
@@ -499,6 +501,18 @@ canvas.mp-wave {
   touch-action: none;
   flex: none;
 }
+.mp-timeline-block { margin-bottom: 18px; flex: none; }
+canvas.mp-timeline {
+  display: block;
+  width: 100%;
+  height: 84px;
+  border: 2px solid var(--mp-line);
+  border-radius: 14px;
+  touch-action: none;
+}
+.mp-range-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 4px; }
+.mp-range-label { font-size: 14px; font-weight: 700; color: var(--mp-muted); font-variant-numeric: tabular-nums; white-space: pre; }
+.mp-rec-live { margin: 14px 0; text-align: center; font-weight: 800; color: var(--mp-red); letter-spacing: 0.04em; }
 .mp-wave-zoom { display: flex; align-items: center; gap: 10px; margin-top: 8px; }
 #mp-root .mp-wave-zoom .mp-zoom-btn {
   width: 34px;

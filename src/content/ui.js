@@ -262,6 +262,9 @@ MP.App = class App {
     this.dialog = null;
     this.busy = '';
     this.sel = null;
+    this.sentenceEdit = null;
+    this.range = null;
+    this.timeline = null;
   }
 
   /** Toolbar icon / Alt+K: opens the popup; pressing again closes it (unless it just turned on tab capture). */
@@ -513,6 +516,33 @@ MP.App = class App {
       parts.push(t.slice(i === s ? so : 0, i === e ? eo : t.length).trim());
     }
     return parts.filter(Boolean).join('　');
+  }
+
+  /** Exact selection signature (lines and character offsets), used to tie a manual sentence edit to it. */
+  _selSig() {
+    return this.sel ? `${this.media.trackId}|${this.sel.s}:${this.sel.so}-${this.sel.e}:${this.sel.eo}` : '';
+  }
+
+  /** The sentence that goes on the card: the user's edit if they made one for this selection, else the transcript text. */
+  _finalSentence() {
+    if (this.sentenceEdit && this.sentenceEdit.sig === this._selSig()) return this.sentenceEdit.text;
+    return this._sentenceText();
+  }
+
+  /** The editable isolated-sentence bubble on the "make the card" step (one element, kept across renders). */
+  _bubble() {
+    if (!this.bubbleEl) {
+      const b = MP.el('div', { className: 'mp-bubble', contentEditable: 'plaintext-only', spellcheck: false, title: 'Click to fix the transcription' });
+      b.addEventListener('input', () => {
+        this.sentenceEdit = { sig: this._selSig(), text: b.textContent.replace(/\s*\n\s*/g, ' ') };
+      });
+      b.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') { e.preventDefault(); b.blur(); }
+      });
+      this.bubbleEl = b;
+    }
+    if (document.activeElement !== this.bubbleEl) this.bubbleEl.textContent = this._finalSentence();
+    return this.bubbleEl;
   }
 
   /** Key identifying which lines are selected (recording covers whole lines). */
@@ -786,17 +816,21 @@ MP.App = class App {
     }
     const cues = this.media.cues;
     const { s, e } = this.sel;
-    const t0 = Math.max(0, cues[s].start - this.settings.padBefore);
-    const t1 = cues[e].end + this.settings.padAfter;
+    const { t0, t1 } = this._ensureRange();
     const selKey = this._selKey();
     if (this.rec && this.rec.editor) this.rec.editor.stop();
     this.recording = { progress: 0 };
     this._render();
+    const tl = this.timeline;
+    if (tl) tl.locked = true;
     try {
       if (sharePromise) await sharePromise;
-      const r = await MP.recordRange(this.adapter, t0, t1, (p) => {
-        if (this.recording) { this.recording.progress = p; this._renderRecordingProgress(); }
+      const r = await MP.recordRange(this.adapter, t0, t1, () => {
+        // The red line on the timeline travels from the start handle to the end handle.
+        const v = this.adapter.getVideo();
+        if (this.recording && tl && v) tl.setPlayhead(v.currentTime);
       }, mode);
+      if (tl) { tl.locked = false; tl.setPlayhead(null); }
       const buffer = await MP.decodeAudio(r.bytes);
       if (MP.isSilent(buffer) && this._onSilentRecording(mode)) {
         this.recording = null;
@@ -812,7 +846,7 @@ MP.App = class App {
         track,
         this._btn('+', 'white', () => this.rec && this.rec.editor && this.rec.editor.zoomBy(0.5), { title: 'Zoom in (+)', className: 'mp-zoom-btn' }),
       ]);
-      this.rec = { buffer, spans, selKey, canvas: MP.el('canvas', { className: 'mp-wave' }), zoomRow, scrollbar: { track, thumb }, editor: null };
+      this.rec = { buffer, spans, selKey, t0, t1, canvas: MP.el('canvas', { className: 'mp-wave' }), zoomRow, scrollbar: { track, thumb }, editor: null };
       this.recording = null;
       this._render();
       this.rec.editor = new MP.AudioEditor({
@@ -827,6 +861,7 @@ MP.App = class App {
       this._takeFocus();
       for (const w of r.warnings) this.toast(w);
     } catch (err) {
+      if (tl) { tl.locked = false; tl.setPlayhead(null); }
       this.recording = null;
       this._render();
       this.toast(err.message, 'error');
@@ -872,14 +907,14 @@ MP.App = class App {
       this.note = fresh;
       if (this.rec && this.rec.editor) this.rec.editor.stop();
       if (skipAudio) {
-        this.preview = { mp3: null, mp3Buffer: null, filename: null, sentence: this._sentenceText(), stop: null };
+        this.preview = { mp3: null, mp3Buffer: null, filename: null, sentence: this._finalSentence(), stop: null };
       } else {
         const mp3 = await this.rec.editor.exportMp3(this.settings.mp3Bitrate);
         this.preview = {
           mp3,
           mp3Buffer: await MP.decodeAudio(mp3),
           filename: `manapua_${Date.now()}.mp3`,
-          sentence: this._sentenceText(),
+          sentence: this._finalSentence(),
           stop: null,
         };
       }
@@ -992,17 +1027,29 @@ MP.App = class App {
       preview: () => this._bodyPreview(),
       done: () => this._bodyDone(),
     };
+    // Keep typing position in the editable sentence if a re-render happens while it's focused.
+    const bubble = this.bubbleEl;
+    let caret = null;
+    if (bubble && document.activeElement === bubble) {
+      const s = window.getSelection();
+      caret = s && s.rangeCount ? s.getRangeAt(0).startOffset : null;
+    }
     this.body.className = `mp-body mp-step-${this.step}`;
     this.body.replaceChildren(...renderers[this.step]());
-    if (this.step === 'select') {
-      this.transcript.scrollTop = scroll;
-      this._renderSelection();
-    } else {
-      this._renderSelection();
+    if (this.step === 'select') this.transcript.scrollTop = scroll;
+    this._renderSelection();
+    if (caret !== null && bubble.isConnected) {
+      bubble.focus({ preventScroll: true });
+      const tn = bubble.firstChild;
+      if (tn) window.getSelection().collapse(tn, Math.min(caret, tn.length));
     }
-    if (this.step === 'audio' && this.rec && this.rec.editor) {
-      this._renderAudioTools();
-      this.rec.editor.draw();
+    if (this.step === 'audio') {
+      if (this.timeline) this.timeline.draw();
+      this._updateStale();
+      if (this.rec && this.rec.editor) {
+        this._renderAudioTools();
+        this.rec.editor.draw();
+      }
     }
     this._renderFooter();
     if (this.step !== this._focusedStep) {
@@ -1051,7 +1098,7 @@ MP.App = class App {
     const el = MP.el;
     const parts = [
       this._heading(this.note ? 'Card created!' : 'Now make the card'),
-      el('div', { className: 'mp-bubble', text: this._sentenceText() }),
+      this._bubble(),
     ];
     if (this.note) {
       parts.push(el('div', { className: 'mp-success' }, [
@@ -1074,18 +1121,96 @@ MP.App = class App {
     return parts;
   }
 
-  /** Step 2 body: record button / progress / waveform editor. */
+  /** Default recording range: the selected lines' subtitle timing plus the configured padding. */
+  _defaultRange() {
+    const cues = this.media.cues;
+    return {
+      t0: Math.max(0, cues[this.sel.s].start - this.settings.padBefore),
+      t1: cues[this.sel.e].end + this.settings.padAfter,
+    };
+  }
+
+  /** The recording range for the current selection (reset to the default when the selected lines change). */
+  _ensureRange() {
+    const key = this._selKey();
+    if (!this.range || this.range.key !== key) this.range = { ...this._defaultRange(), key };
+    return this.range;
+  }
+
+  /** True if the recording no longer matches the selected lines or the start/end handles. */
+  _recStale() {
+    if (!this.rec) return false;
+    const r = this._ensureRange();
+    return this.rec.selKey !== this._selKey() || this.rec.t0 !== r.t0 || this.rec.t1 !== r.t1;
+  }
+
+  /** Refresh the bits that depend on staleness without re-rendering (so a handle drag isn't interrupted). */
+  _updateStale() {
+    if (this.staleEl) this.staleEl.hidden = !this._recStale();
+    if (this.rangeLabel) {
+      const r = this._ensureRange();
+      this.rangeLabel.textContent = `Start ${MP.fmtTime(r.t0, true)}  ·  End ${MP.fmtTime(r.t1, true)}  ·  ${(r.t1 - r.t0).toFixed(1)}s`;
+    }
+    this._renderFooter();
+  }
+
+  /** The video-timeline strip with start/end handles (kept across renders for the current selection). */
+  _timelineBlock() {
+    const el = MP.el;
+    const range = this._ensureRange();
+    if (!this.timeline || this.timeline.key !== range.key) {
+      const video = this.adapter.getVideo();
+      const cues = this.media.cues;
+      const duration = video && Number.isFinite(video.duration) && video.duration > 0
+        ? video.duration : cues[cues.length - 1].end + 30;
+      const canvas = el('canvas', { className: 'mp-timeline' });
+      const thumb = el('div', { className: 'mp-wave-thumb' });
+      const track = el('div', { className: 'mp-wave-track', title: 'Drag to scroll' }, [thumb]);
+      this.timeline = new MP.Timeline({
+        canvas,
+        scrollbar: { track, thumb },
+        cues,
+        selected: [this.sel.s, this.sel.e],
+        range,
+        duration,
+        onChange: (r) => { this.range.t0 = r.t0; this.range.t1 = r.t1; this._updateStale(); },
+      });
+      this.timeline.key = range.key;
+      this.rangeLabel = el('span', { className: 'mp-range-label' });
+      this.timelineEl = el('div', { className: 'mp-timeline-block' }, [
+        canvas,
+        el('div', { className: 'mp-wave-zoom' }, [
+          this._btn('−', 'white', () => this.timeline.zoomBy(2), { title: 'Zoom out', className: 'mp-zoom-btn' }),
+          track,
+          this._btn('+', 'white', () => this.timeline.zoomBy(0.5), { title: 'Zoom in', className: 'mp-zoom-btn' }),
+        ]),
+        el('div', { className: 'mp-range-row' }, [
+          this.rangeLabel,
+          this._btn('Reset to subtitle timing', 'link', () => {
+            if (this.recording) return;
+            Object.assign(this.range, this._defaultRange());
+            this.timeline.setRange(this.range);
+            this._updateStale();
+          }),
+        ]),
+      ]);
+    }
+    return this.timelineEl;
+  }
+
+  /** Step 2 body: start/end timeline, record button, waveform editor. */
   _bodyAudio() {
     const el = MP.el;
-    const parts = [this._heading('Record the audio'), el('div', { className: 'mp-sentence-small', text: this._sentenceText() })];
+    const parts = [
+      this._heading('Record the audio', 'Drag the blue handles to change where the recording starts and ends.'),
+      el('div', { className: 'mp-sentence-small', text: this._finalSentence() }),
+      this._timelineBlock(),
+    ];
     const mode = this.captureMode();
     const blockedTab = mode === 'tab' && !this.armed;
+    this.staleEl = null;
     if (this.recording) {
-      this.progressBar = el('div', { className: 'mp-rec-progress-fill' });
-      parts.push(el('div', { className: 'mp-rec-area' }, [
-        el('div', { className: 'mp-rec-progress' }, [this.progressBar]),
-        el('div', { className: 'mp-rec-caption', text: 'Recording… the video is playing the clip' }),
-      ]));
+      parts.push(el('div', { className: 'mp-rec-live', text: '● Recording… the video is playing the clip' }));
       return parts;
     }
     if (!this.rec) {
@@ -1103,12 +1228,15 @@ MP.App = class App {
         parts.push(el('div', { className: 'mp-hint', text: 'Chrome will ask to share your screen: pick "Entire screen" and turn on "Share system audio".' }));
       }
     } else {
-      const stale = this.rec.selKey !== this._selKey();
-      parts.push(this.rec.canvas, this.rec.zoomRow);
+      this.staleEl = el('div', {
+        className: 'mp-banner mp-banner-yellow',
+        text: 'The sentence or the start/end changed since this recording. Press Re-record to apply it.',
+        hidden: !this._recStale(),
+      });
+      parts.push(this.staleEl, this.rec.canvas, this.rec.zoomRow);
       this.audioToolsEl = el('div', { className: 'mp-tools' });
       parts.push(this.audioToolsEl);
       parts.push(el('div', { className: 'mp-hint', text: 'Click the waveform to move the playhead. Drag across it to select a part. Space plays and pauses. Ctrl+scroll (or pinch) zooms; scroll moves along.' }));
-      if (stale) parts.push(el('div', { className: 'mp-banner mp-banner-yellow', text: 'Your sentence changed since this recording. Record it again.' }));
     }
     return parts;
   }
@@ -1203,7 +1331,7 @@ MP.App = class App {
         right.push(this._btn('Continue', 'green', () => { this.step = 'audio'; this._render(); }, { disabled: !this.note }));
         break;
       case 'audio': {
-        const ok = this.rec && this.rec.editor && !this.recording && this.rec.selKey === this._selKey();
+        const ok = this.rec && this.rec.editor && !this.recording && !this._recStale();
         left.push(this._btn('Back', 'white', () => { if (this.rec && this.rec.editor) this.rec.editor.stop(); this.step = 'card'; this._render(); }, { disabled: !!this.recording }));
         right.push(
           this._btn(this.busy === 'skipping' ? 'Skipping…' : 'Skip audio', 'white', () => this.openPreview({ skipAudio: true }), {
