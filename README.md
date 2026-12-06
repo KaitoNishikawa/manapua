@@ -5,7 +5,7 @@ A Chrome extension for mining sentences in foreign languages from **Netflix** an
 - **Subtitle overlay:** Manapua draws the subtitles over the video as normal page text, so Yomitan's Shift+hover works on them directly. 
 - **Mining popup:** a 3-step popup over the paused video: pick the sentence and make the card, record and edit the audio, then preview and save.
 
-**The result in Anki (customizable)**: 
+The result in Anki (customizable): 
 
 <img src="docs/screenshots/7-anki.png" alt="The finished card in Anki: 高い with its reading, pitch accent graph and definitions, the mined sentence, and play buttons for the word audio and the sentence clip" width="480">
 
@@ -21,7 +21,7 @@ Clicking the toolbar icon opens a small popup with an **On/Off** switch. Off hid
 
 ## Workflow
 
-1. Watch with Manapua's subtitles. The round **字** button next to Mine turns Manapua's subtitles on and off. The round language button (e.g. **JA**) lists every subtitle track the video has; pick one. Manapua picks a track automatically: your Subtitle language from Settings if the video has it, otherwise the site's own default track, otherwise a human-made track over an auto-generated one.
+1. Watch with Manapua's subtitles. The round **字** button next to **Mine** turns Manapua's subtitles on and off. The round language button (e.g. **JA**) lists every subtitle track the video has; pick one. Manapua picks a track automatically: your Subtitle language from Settings if the video has it, otherwise the site's own default track, otherwise a human-made track over an auto-generated one.
 
    ![Manapua's subtitles over a YouTube video, with the JA track button, the 字 button and the green Mine button next to the player controls](docs/screenshots/1-watch.jpg)
 2. When you want a word, click the green **Mine** button on the video, or press **Alt+K**. The button appears and fades with the player's own controls. 
@@ -52,7 +52,7 @@ Clicking the toolbar icon opens a small popup with an **On/Off** switch. Off hid
 - **YouTube** records straight from the video, with no setup.
 - **Netflix** normally records the tab's audio. Chrome only allows that after you invoke the extension, so press **Alt+K** or open the toolbar popup. If you opened the popup with the Mine button, the Record step asks for this.
 
-**Netflix on some Windows PCs.** Chrome sometimes plays Netflix through Windows Media Foundation using hardware DRM. Its audio then never passes through Chrome, so tab capture records silence. Manapua detects this from the DRM Netflix uses, or from a silent recording, and records **system audio** for Netflix instead:
+**Netflix on some Windows PCs.** Chrome sometimes plays Netflix through Windows Media Foundation using hardware DRM. Its audio then never passes through Chrome, so tab capture records silence. Manapua detects this from the DRM Netflix uses, or from a silent recording, and records system audio for Netflix instead:
 
 1. The first time you click Record in a browsing session, Chrome asks what to share.
 2. Choose **Entire screen** and turn on **Share system audio**.
@@ -90,6 +90,5 @@ vendor/lame.min.js       lamejs 1.2.1 MP3 encoder (LGPL, http://lame.sourceforge
 - **Chrome/Chromium only:** Firefox can't capture DRM tab audio.
 - **Recording is real time:** a 6-second clip takes about 6 seconds, and you'll hear it play.
 - **Playback speed:** if you watch at a speed other than 1×, the clip is recorded at that speed.
-- **Image subtitles:** some older Netflix titles only have image-based Japanese subtitles, and those can't be read.
+- **Image subtitles:** some older Netflix titles only have image-based subtitles, and those can't be read.
 - **YouTube:** Manapua uses the caption file YouTube's own player downloads. If the captions don't load, turn on CC in YouTube once and choose Japanese.
-- **Fullscreen:** the popup works in fullscreen, but Yomitan's popup only appears there if its fullscreen setting allows it.
