@@ -7,7 +7,7 @@ A Chrome extension for mining sentences in foreign languages from **Netflix** an
 
 The result in Anki (customizable): 
 
-<img src="docs/screenshots/7-anki.png" alt="The finished card in Anki: 高い with its reading, pitch accent graph and definitions, the mined sentence, and play buttons for the word audio and the sentence clip" width="480">
+<img src="assets/screenshots/7-anki.png" alt="The finished card in Anki: 高い with its reading, pitch accent graph and definitions, the mined sentence, and play buttons for the word audio and the sentence clip" width="480">
 
 ## Install (development)
 
@@ -23,19 +23,19 @@ Clicking the toolbar icon opens a small popup with an **On/Off** switch. Off hid
 
 1. Watch with Manapua's subtitles. The round **字** button next to **Mine** turns Manapua's subtitles on and off. The round language button (e.g. **JA**) lists every subtitle track the video has; pick one. Manapua picks a track automatically: your Subtitle language from Settings if the video has it, otherwise the site's own default track, otherwise a human-made track over an auto-generated one.
 
-   ![Manapua's subtitles over a YouTube video, with the JA track button, the 字 button and the green Mine button next to the player controls](docs/screenshots/1-watch.jpg)
+   ![Manapua's subtitles over a YouTube video, with the JA track button, the 字 button and the green Mine button next to the player controls](assets/screenshots/1-watch.jpg)
 2. When you want a word, click the green **Mine** button on the video, or press **Alt+K**. The button appears and fades with the player's own controls. 
 3. **Select the sentence.** The line you last hovered with Yomitan's scan key held (Shift, Ctrl, Alt or Meta), or else the line at the playhead, is pre-selected. Drag the blue handles to grow or shrink the selection, or tap a line to select it. Click **Confirm sentence**.
 
-   ![The Select the sentence step: two transcript lines highlighted between blue handles](docs/screenshots/2-select.png)
+   ![The Select the sentence step: two transcript lines highlighted between blue handles](assets/screenshots/2-select.png)
 4. **Make the card.** The popup shows only your sentence. Click it to fix any transcription mistakes; your edit is what goes on the card. Shift+hover the word and click **＋** in Yomitan. Manapua spots the new card in deck `yomi`. Click **Continue**.
 
-   ![The Now make the card step, with Yomitan's popup open over 高かった in the sentence](docs/screenshots/3-card.png)
+   ![The Now make the card step, with Yomitan's popup open over 高かった in the sentence](assets/screenshots/3-card.png)
 5. **Record.** A strip of the video's timeline shows the subtitle lines, with yours in yellow. Drag its blue handles if the subtitle timing is off. Click the red button or press **Space**. The video jumps back and plays the lines (whole subtitles, plus the padding set in Settings, 0.25 s on each side by default) while Manapua records them, then the **Edit** page opens.
 
-   ![The Record the audio step: a timeline strip with the selected lines in yellow between blue handles, and the red Record button](docs/screenshots/4-record.png)
+   ![The Record the audio step: a timeline strip with the selected lines in yellow between blue handles, and the red Record button](assets/screenshots/4-record.png)
 
-   ![The Edit the audio step: the clip's waveform with a cut-out section and the editing buttons](docs/screenshots/5-edit.png)
+   ![The Edit the audio step: the clip's waveform with a cut-out section and the editing buttons](assets/screenshots/5-edit.png)
    - **Re-record** (or Back) on the Edit page returns to the Record page; press Record there to record again.
    - **Space** plays and pauses.
    - Click+Drag across the waveform to select a part, then **✂ Cut** it (or press **Delete**/**Backspace**) or **Keep only** that part.
@@ -45,7 +45,7 @@ Clicking the toolbar icon opens a small popup with an **On/Off** switch. Off hid
    - **Skip audio** saves the card with just the sentence and leaves the audio field as Yomitan made it.
 6. **Check your card.** Every field is shown with its new value, and the sentence is still editable. Click **Save card**, then **Close**. 
 
-   ![The Check your card step, showing the Front, Back and editable Sentence fields](docs/screenshots/6-check.png)
+   ![The Check your card step, showing the Front, Back and editable Sentence fields](assets/screenshots/6-check.png)
 
 
 **Audio sources:**
@@ -77,7 +77,7 @@ manifest.json
 assets/                  logo (manapua-icon.svg) and the PNG icons rendered from it (icons/icon-16…128.png;
                          the 16/32/48 px renders use a thicker outline, stroke-width 11/9/8 instead of 7)
 assets/guide/            screenshots for the welcome page (arrows and labels are drawn into the images)
-docs/screenshots/        README screenshots
+assets/screenshots/      README screenshots
 src/background.js        service worker: AnkiConnect relay, subtitle fetch, tab-capture plumbing
 src/offscreen.*          holds the tab audio stream, plays it through, records clips (MediaRecorder)
 src/page/*-page.js       page-world scripts: Netflix player API / YouTube caption capture
