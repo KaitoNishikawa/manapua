@@ -6,8 +6,10 @@
  * Adapter interface:
  *   name, isWatchPage(), getVideo(), info() -> {ready, mediaKey, title, tracks[]},
  *   loadTrack(track) -> cues, seek(sec), play(), pause(),
- *   controls() -> { found, visible, top } for the player's progress bar (top = its client y), used to
- *                 mirror the player's controls (Mine button) and lift the subtitles above them.
+ *   controls() -> { found, visible, top, fabTop?, fabAvoid? } for the player's progress bar (top = its
+ *                 client y), used to mirror the player's controls (Mine button) and lift the subtitles above
+ *                 them. fabTop, if given, is where the Mine button must stay above instead (other player
+ *                 buttons over the bar); fabAvoid lists client rects the Mine button must move left of.
  */
 
 /** Visibility of an element including faded ancestors: { found, visible, top }. */
@@ -28,6 +30,9 @@ MP.controlsState = function controlsState(el) {
 MP.adapters = {
   netflix: {
     name: 'netflix',
+    // The Mine button sits just above the progress bar. (A fixed fraction of the video height doesn't work:
+    // Netflix's controls don't grow with the player, so in fullscreen the button floated far above them.)
+    fabAboveControls: true,
 
     /** True on a Netflix playback page. */
     isWatchPage() { return location.pathname.startsWith('/watch'); },
@@ -62,8 +67,7 @@ MP.adapters = {
 
   youtube: {
     name: 'youtube',
-    // YouTube's controls are a thin strip, so the Mine button sits just above the progress bar instead of
-    // at the default height (tuned for Netflix's taller controls).
+    // The Mine button sits just above the progress bar (or above the fullscreen quick-action buttons).
     fabAboveControls: true,
     // Subtitle gap above the video's bottom edge (fraction of video height) while the controls are hidden,
     // matching where YouTube's own captions sit. Netflix uses the default in ui.js.
@@ -87,13 +91,27 @@ MP.adapters = {
       return MP.subs.parseAny(text, { isAuto: !!track.isAuto, lang: track.language });
     },
 
-    /** YouTube marks hidden controls with .ytp-autohide on the player. */
+    /**
+     * YouTube marks hidden controls with .ytp-autohide on the player. In fullscreen YouTube also shows a row
+     * of quick actions (like, dislike, comment, share) above the progress bar's right end, so the Mine
+     * button goes above those. Some channels put a round watermark (their logo, with a Subscribe button on
+     * hover) in the bottom-right corner; the Mine button moves left of it.
+     */
     controls() {
       const p = document.getElementById('movie_player');
       const bar = p && (p.querySelector('.ytp-progress-bar-container') || p.querySelector('.ytp-chrome-bottom'));
       if (!bar) return { found: false, visible: false, top: null };
       if (p.classList.contains('ytp-autohide')) return { found: true, visible: false, top: null };
-      return MP.controlsState(bar);
+      const state = MP.controlsState(bar);
+      if (!state.visible) return state;
+      const quick = p.querySelector('.ytp-fullscreen-quick-actions');
+      if (quick) {
+        const q = quick.getBoundingClientRect();
+        if (q.width && q.height && q.top < state.top) state.fabTop = q.top;
+      }
+      const brand = p.querySelector('.iv-branding .branding-img') || p.querySelector('.iv-branding');
+      if (brand && MP.controlsState(brand).visible) state.fabAvoid = [brand.getBoundingClientRect()];
+      return state;
     },
 
     /** Seek the YouTube player. */

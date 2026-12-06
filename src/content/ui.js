@@ -551,8 +551,15 @@ MP.App = class App {
     // Also keep how far the controls sit above the video's bottom: unlike `top` (viewport y), that stays
     // right while the page scrolls between polls.
     const v = this.adapter.getVideo();
-    const up = visible && c.top !== null && v ? v.getBoundingClientRect().bottom - c.top : null;
-    this._ctrlCache = { at: now, visible, top: visible ? c.top : null, up };
+    const vb = v ? v.getBoundingClientRect().bottom : null;
+    const up = visible && c.top !== null && v ? vb - c.top : null;
+    // The Mine button's own clearance: the same as `up` unless the site has buttons above its progress bar.
+    const fabUp = up !== null && c.fabTop != null ? vb - c.fabTop : up;
+    // Things the Mine button must move left of, as distances from the player box's right/bottom edges.
+    const box = (this.adapter.playerEl && this.adapter.playerEl()) || v;
+    const pb = visible && c.fabAvoid && box ? box.getBoundingClientRect() : null;
+    const fabAvoid = pb ? c.fabAvoid.map((a) => ({ right: pb.right - a.left, top: pb.bottom - a.top, bottom: pb.bottom - a.bottom })) : [];
+    this._ctrlCache = { at: now, visible, top: visible ? c.top : null, up, fabUp, fabAvoid };
     return this._ctrlCache;
   }
 
@@ -670,14 +677,24 @@ MP.App = class App {
     if (controls.visible && controls.up != null) {
       const ctrlTop = r.bottom - controls.up;
       bottom = Math.max(bottom, L.bottom - ctrlTop + r.height * 0.03);
-      this._ctrlGap = pr.bottom - ctrlTop; // remembered so the Mine button doesn't jump while the controls fade out
+      // Remembered so the Mine button doesn't jump while the controls fade out.
+      this._ctrlGap = pr.bottom - (r.bottom - (controls.fabUp ?? controls.up));
+      this._fabAvoid = controls.fabAvoid || [];
     }
-    // The Mine button goes in the player's corner, just above the progress bar on YouTube.
+    // The Mine button goes in the player's corner, just above the progress bar (and any buttons over it).
     let fabBottom = Math.max(12, L.bottom - pr.bottom + pr.height * 0.2);
     if (this.adapter.fabAboveControls && this._ctrlGap != null && this._ctrlGap > 0 && this._ctrlGap < pr.height) {
       fabBottom = Math.max(12, L.bottom - pr.bottom + this._ctrlGap + 14);
     }
-    const fabRight = Math.max(12, L.right - pr.right + 28);
+    let fabRight = Math.max(12, L.right - pr.right + 28);
+    // Move left of anything at the same height (YouTube's channel watermark).
+    if (this._fabAvoid && this._fabAvoid.length) {
+      const fabH = this.fabBar.offsetHeight || 40;
+      const lift = fabBottom - (L.bottom - pr.bottom); // the button's bottom, measured up from the player's bottom
+      for (const a of this._fabAvoid) {
+        if (a.bottom < lift + fabH && a.top > lift) fabRight = Math.max(fabRight, L.right - pr.right + a.right + 12);
+      }
+    }
     // Subtitles span the player's width too (YouTube's own captions do), not just a portrait video's.
     const left = Math.max(0, pr.left - L.left);
     const width = Math.max(100, pr.right - L.left - left);
