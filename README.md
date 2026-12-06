@@ -62,6 +62,8 @@ Every other field is left exactly as Yomitan made it. Field names, deck and padd
 
 ```
 manifest.json
+assets/                  logo (manapua-icon.svg) and the PNG icons rendered from it (icons/icon-16…128.png;
+                         the 16/32/48 px renders use a thicker outline, stroke-width 11/9/8 instead of 7)
 src/background.js        service worker: AnkiConnect relay, subtitle fetch, tab-capture plumbing
 src/offscreen.*          holds the tab audio stream, plays it through, records clips (MediaRecorder)
 src/page/*-page.js       page-world scripts: Netflix player API / YouTube caption capture

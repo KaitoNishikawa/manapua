@@ -2,7 +2,8 @@
 <html>
 <head>
   <meta charset="utf-8">
-  <title>Manapua settings</title>
+  <title>Manapua Settings</title>
+  <link rel="icon" type="image/svg+xml" href="../assets/manapua-icon.svg">
   <style>
     /* Same look as the mining popup (src/content/content.css): light, rounded, chunky 3D buttons. */
     :root {
@@ -28,9 +29,9 @@
       line-height: 1.45;
     }
     main { max-width: 680px; margin: 0 auto; }
-    header { margin-bottom: 24px; }
-    .brand { font-size: 15px; font-weight: 800; letter-spacing: 0.04em; color: var(--green); }
-    h1 { margin: 2px 0 0; font-size: 30px; font-weight: 800; }
+    header { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 24px; }
+    .logo { width: 64px; height: 64px; flex: none; }
+    h1 { margin: 0; font-size: 32px; font-weight: 800; line-height: 1.1; }
 
     section {
       margin: 0 0 18px;
@@ -167,8 +168,8 @@
 <body>
   <main>
     <header>
-      <div class="brand">Manapua</div>
       <h1>Settings</h1>
+      <img class="logo" src="../assets/manapua-icon.svg" alt="">
     </header>
 
     <section>
