@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>Welcome to Manapua</title>
+  <link rel="icon" type="image/svg+xml" href="../assets/manapua-icon.svg">
+  <style>
+    /* Same look as the settings page and the mining popup: light, rounded, chunky 3D buttons. */
+    :root {
+      --green: #58cc02;
+      --green-dark: #58a700;
+      --blue: #1cb0f6;
+      --blue-dark: #1899d6;
+      --purple: #8549ba;
+      --text: #3c3c3c;
+      --muted: #777777;
+      --line: #e5e5e5;
+      --soft: #f7f7f7;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 48px 16px 80px;
+      background: var(--soft);
+      color: var(--text);
+      font-family: "Roboto", "Segoe UI", Arial, "Yu Gothic UI", "Meiryo", "Hiragino Sans", "Noto Sans JP", sans-serif;
+      font-size: 16px;
+      line-height: 1.55;
+    }
+    main { max-width: 860px; margin: 0 auto; }
+
+    header { display: flex; align-items: center; gap: 24px; margin-bottom: 28px; }
+    .logo { width: 96px; height: 96px; flex: none; }
+    h1 { margin: 0; font-size: 36px; font-weight: 800; line-height: 1.15; }
+    .tagline { margin: 6px 0 0; font-size: 18px; color: var(--muted); }
+
+    .actions { display: flex; flex-wrap: wrap; gap: 14px; margin: 0 0 22px; }
+    .btn {
+      display: inline-block;
+      border-radius: 16px;
+      padding: 12px 24px;
+      font-size: 15px;
+      font-weight: 800;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      text-decoration: none;
+      cursor: pointer;
+      transition: filter 0.1s, transform 0.05s;
+    }
+    .btn:active { transform: translateY(4px); box-shadow: none; }
+    .btn-green { background: var(--green); color: #fff; box-shadow: 0 4px 0 var(--green-dark); }
+    .btn-green:hover { filter: brightness(1.05); }
+    .btn-white { background: #fff; color: var(--muted); border: 2px solid var(--line); box-shadow: 0 4px 0 var(--line); padding: 10px 22px; }
+    .btn-white:hover { background: var(--soft); }
+
+    .notice {
+      margin: 0 0 28px;
+      padding: 16px 20px;
+      border-radius: 16px;
+      background: #ddf4ff;
+      color: var(--blue-dark);
+      font-weight: 600;
+    }
+    .notice a { color: inherit; font-weight: 800; }
+
+    section, .step {
+      margin: 0 0 22px;
+      padding: 24px 28px;
+      background: #fff;
+      border: 2px solid var(--line);
+      border-radius: 20px;
+    }
+    h2 { margin: 0 0 12px; font-size: 24px; font-weight: 800; }
+    .group { margin: 40px 0 16px; font-size: 13px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+    p { margin: 0 0 12px; }
+    ol.checklist { margin: 0; padding-left: 22px; }
+    ol.checklist li { margin: 0 0 10px; }
+
+    .step { display: grid; grid-template-columns: 44px 1fr; column-gap: 18px; }
+    .num {
+      width: 44px;
+      height: 44px;
+      border-radius: 50%;
+      background: var(--green);
+      color: #fff;
+      font-size: 20px;
+      font-weight: 800;
+      display: grid;
+      place-items: center;
+    }
+    .step h2 { margin-top: 6px; }
+    .step > div { min-width: 0; }
+
+    figure { margin: 16px 0 6px; }
+    figure img { display: block; width: 100%; height: auto; border-radius: 14px; border: 2px solid var(--line); }
+    figure.pair { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+    figcaption { margin-top: 6px; font-size: 14px; color: var(--muted); }
+    .small { max-width: 420px; }
+
+    .tip {
+      margin: 14px 0 0;
+      padding: 12px 16px;
+      border-radius: 14px;
+      background: var(--soft);
+      font-size: 15px;
+    }
+    .tip b:first-child { color: var(--purple); }
+
+    kbd {
+      font: inherit;
+      font-size: 0.9em;
+      font-weight: 700;
+      padding: 1px 7px;
+      border: 2px solid var(--line);
+      border-bottom-width: 3px;
+      border-radius: 7px;
+      background: #fff;
+      white-space: nowrap;
+    }
+    .ui { font-weight: 700; }
+
+    table { width: 100%; border-collapse: collapse; }
+    td { padding: 10px 0; border-top: 2px solid var(--line); vertical-align: top; }
+    tr:first-child td { border-top: none; }
+    td:first-child { width: 230px; padding-right: 16px; }
+
+    footer { margin-top: 36px; text-align: center; color: var(--muted); font-size: 15px; }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <img class="logo" src="../assets/manapua-icon.svg" alt="">
+      <div>
+        <h1>Welcome to Manapua</h1>
+        <p class="tagline">Turn sentences from Netflix and YouTube into Anki cards, with the audio.</p>
+      </div>
+    </header>
+
+    <div class="actions">
+      <a class="btn btn-green video-guide" href="#" target="_blank" rel="noopener">▶ Watch the video guide</a>
+      <a class="btn btn-white" href="options.html">Open settings</a>
+    </div>
+
+    <p class="notice">
+      This guide assumes you already have <b>Yomitan</b> set up and adding cards to Anki.
+      If you don't, <a class="video-guide" href="#" target="_blank" rel="noopener">watch the video guide</a> first: it covers that too.
+    </p>
+
+    <section>
+      <h2>Before you start</h2>
+      <ol class="checklist">
+        <li><b>Open Anki</b>, with the AnkiConnect add-on installed (Yomitan uses it too). The first time Manapua connects, Anki asks whether to allow it: click <span class="ui">Yes</span>.</li>
+        <li><b>Tell Manapua about your cards.</b> In <a href="options.html">Settings</a>, set the deck Yomitan adds your cards to, and the names of the fields for the sentence and the audio clip. Then click <span class="ui">Test connection</span>.</li>
+      </ol>
+    </section>
+
+    <div class="group">Mining a sentence</div>
+
+    <div class="step">
+      <div class="num">1</div>
+      <div>
+        <h2>Open a video</h2>
+        <p>Open any video with subtitles on YouTube or Netflix. Manapua shows its own subtitles over the video as normal text, so Yomitan can read them: hold <kbd>Shift</kbd> and hover a word to look it up.</p>
+        <figure><img src="../assets/guide/1-watch.jpg" alt="A YouTube video with Manapua's subtitles, and the JA, 字 and Mine buttons next to the player controls"></figure>
+        <p>The buttons appear with the player's controls. <span class="ui">JA</span> (or another language) picks which subtitle track to use, and <span class="ui">字</span> turns Manapua's subtitles on or off in this tab.</p>
+      </div>
+    </div>
+
+    <div class="step">
+      <div class="num">2</div>
+      <div>
+        <h2>Click Mine</h2>
+        <p>When you find a word you want to learn, click the green <span class="ui">Mine</span> button, or press <kbd>Alt+K</kbd>. The video pauses and Manapua opens over it.</p>
+      </div>
+    </div>
+
+    <div class="step">
+      <div class="num">3</div>
+      <div>
+        <h2>Select the sentence</h2>
+        <p>The line you were looking at is already selected. Drag the blue handles to take in more or fewer lines, or click a line to select just that one. Then click <span class="ui">Confirm sentence</span>.</p>
+        <figure><img src="../assets/guide/2-select.png" alt="The Select the sentence step, with two lines selected between blue handles"></figure>
+      </div>
+    </div>
+
+    <div class="step">
+      <div class="num">4</div>
+      <div>
+        <h2>Make the card with Yomitan</h2>
+        <p>Hold <kbd>Shift</kbd> and hover the word in your sentence, then click <span class="ui">+</span> in Yomitan's popup, just as you normally would.</p>
+        <figure><img src="../assets/guide/3-card.png" alt="The Now make the card step, with Yomitan's popup open over a word in the sentence"></figure>
+        <p>Manapua spots the new card in Anki. Click <span class="ui">Continue</span>.</p>
+        <figure class="small"><img src="../assets/guide/3b-created.png" alt="Card created!, with the word that was added"></figure>
+        <p class="tip"><b>Tip:</b> if the subtitles have a mistake, click the sentence and fix it before you continue. Your edit is what goes on the card.</p>
+      </div>
+    </div>
+
+    <div class="step">
+      <div class="num">5</div>
+      <div>
+        <h2>Record the audio</h2>
+        <p>The strip shows the video's timeline, with your lines in yellow. If the subtitle timing is a little off, drag the blue handles. Then click the red button or press <kbd>Space</kbd>.</p>
+        <figure><img src="../assets/guide/4-record.png" alt="The Record the audio step: the timeline strip with blue handles, and the red Record button"></figure>
+        <p>Manapua jumps back and plays that part of the video while it records, so you'll hear it play. Then it opens the editor.</p>
+        <figure class="small"><img src="../assets/guide/4b-recording.png" alt="Recording in progress, with a red playhead moving along the timeline"></figure>
+        <p class="tip"><b>On Netflix:</b> Chrome only lets Manapua record a tab after you press <kbd>Alt+K</kbd> or click Manapua's icon in the toolbar on that tab. If you opened Manapua with the Mine button instead, this step reminds you to do that once.
+          On some Windows PCs, Chrome asks to share your screen instead: choose <span class="ui">Entire screen</span> and turn on <span class="ui">Share system audio</span>.</p>
+        <p class="tip"><b>No audio wanted?</b> Click <span class="ui">Skip audio</span> to save just the sentence.</p>
+      </div>
+    </div>
+
+    <div class="step">
+      <div class="num">6</div>
+      <div>
+        <h2>Tidy up the clip</h2>
+        <p>Press <kbd>Space</kbd> to listen. To remove a bit, drag across the waveform to select it and click <span class="ui">Cut</span>, or <span class="ui">Keep only</span> to keep just that part. <span class="ui">Trim to sentence</span> cuts the clip down to the subtitle timing. Made a mistake? <kbd>Ctrl+Z</kbd> undoes it.</p>
+        <figure><img src="../assets/guide/5-edit.png" alt="The Edit the audio step: the clip's waveform, with a cut-out part shown striped, and the editing buttons"></figure>
+        <p>When it sounds right, click <span class="ui">Continue</span>.</p>
+      </div>
+    </div>
+
+    <div class="step">
+      <div class="num">7</div>
+      <div>
+        <h2>Check and save</h2>
+        <p>You see every field of the card as it will be saved. You can still fix the sentence here. Click <span class="ui">Save card</span>, then <span class="ui">Close</span>. The video stays paused until you play it.</p>
+        <figure class="pair">
+          <img src="../assets/guide/6-check.png" alt="The Check your card step, showing the card's fields">
+          <img src="../assets/guide/6b-saved.png" alt="Card saved!">
+        </figure>
+      </div>
+    </div>
+
+    <div class="step">
+      <div class="num">8</div>
+      <div>
+        <h2>Study it in Anki</h2>
+        <p>Your card has everything Yomitan added, plus your sentence and its audio clip.</p>
+        <figure class="small"><img src="../assets/guide/7-anki.png" alt="The finished card in Anki, with the sentence and a play button for the audio clip"></figure>
+      </div>
+    </div>
+
+    <div class="group">Keyboard shortcuts</div>
+    <section>
+      <table>
+        <tr><td><kbd>Shift</kbd> + hover</td><td>Look up a word with Yomitan (Yomitan's scan key; Shift by default)</td></tr>
+        <tr><td><kbd>Alt+K</kbd></td><td>Open or close Manapua. You can change it at <a href="chrome://extensions/shortcuts" id="shortcutsLink">chrome://extensions/shortcuts</a></td></tr>
+        <tr><td><kbd>Space</kbd></td><td>Start recording (Record step); play and pause the clip (editor)</td></tr>
+        <tr><td><kbd>Delete</kbd></td><td>Cut the selected part of the clip</td></tr>
+        <tr><td><kbd>Ctrl+Z</kbd> / <kbd>Ctrl+Shift+Z</kbd></td><td>Undo / redo an edit</td></tr>
+        <tr><td><kbd>+</kbd> <kbd>-</kbd> <kbd>0</kbd></td><td>Zoom the waveform in, out, and back to the whole clip</td></tr>
+      </table>
+    </section>
+
+    <footer>Happy mining!</footer>
+  </main>
+
+  <script src="welcome.js"></script>
+</body>
+</html>

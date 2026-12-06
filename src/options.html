@@ -31,6 +31,17 @@
     main { max-width: 680px; margin: 0 auto; }
     header { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 24px; }
     .logo { width: 64px; height: 64px; flex: none; }
+    .header-right { display: flex; align-items: center; gap: 20px; }
+    .guide-link {
+      display: inline-block;
+      border-radius: 16px;
+      font-size: 15px;
+      font-weight: 800;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      text-decoration: none;
+    }
+    .guide-link:active { transform: translateY(4px); box-shadow: none; }
     h1 { margin: 0; font-size: 32px; font-weight: 800; line-height: 1.1; }
 
     section {
@@ -169,7 +180,10 @@
   <main>
     <header>
       <h1>Settings</h1>
-      <img class="logo" src="../assets/manapua-icon.svg" alt="">
+      <span class="header-right">
+        <a class="btn-white guide-link" href="welcome.html" target="_blank">Guide</a>
+        <img class="logo" src="../assets/manapua-icon.svg" alt="">
+      </span>
     </header>
 
     <section>

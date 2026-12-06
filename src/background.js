@@ -79,11 +79,15 @@ async function armTab(tabId) {
   return { wasArmed: false };
 }
 
-// Right-click the toolbar icon -> "Manapua settings".
-chrome.runtime.onInstalled.addListener(() => {
+// Right-click the toolbar icon -> "Manapua settings". On a fresh install (not an update or reload), also open
+// the welcome page with the guide.
+chrome.runtime.onInstalled.addListener(({ reason }) => {
   chrome.contextMenus.removeAll(() => {
     chrome.contextMenus.create({ id: 'manapua-settings', title: 'Manapua Settings', contexts: ['action'] });
   });
+  if (reason === chrome.runtime.OnInstalledReason.INSTALL) {
+    chrome.tabs.create({ url: chrome.runtime.getURL('src/welcome.html') });
+  }
 });
 chrome.contextMenus.onClicked.addListener((info) => {
   if (info.menuItemId === 'manapua-settings') chrome.runtime.openOptionsPage();
