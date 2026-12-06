@@ -86,6 +86,10 @@
   padding: 0.05em 0.35em;
   background: var(--mp-ov-bg, rgba(0, 0, 0, 0.6)); /* set from Settings (on/off, opacity) by ui.js */
   cursor: text;
+  /* The players turn text selection off for everything inside them; turn it back on so subtitles can be
+   * highlighted and copied. */
+  -webkit-user-select: text;
+  user-select: text;
 }
 .mp-ov-ghost {
   position: absolute;
@@ -667,6 +671,10 @@ canvas.mp-timeline {
 }
 .mp-field-body { font-size: 20px; color: var(--mp-text); overflow-x: auto; }
 .mp-field-body svg { max-height: 60px; width: auto; }
+/* Netflix/YouTube reset lists site-wide (no numbers, bullets or indent). Anki renders field HTML with the
+ * browser's default list styles, so roll lists back to those for a faithful preview (e.g. Yomitan's
+ * numbered glossary with nested ○ bullets). */
+#mp-root .mp-field-body :is(ol, ul, li) { all: revert; }
 .mp-empty-field { color: #c8c8c8; font-size: 15px; font-style: italic; }
 #mp-root .mp-sound { margin: 4px 10px 4px 0; padding: 8px 14px; font-size: 13px; }
 #mp-root textarea.mp-sentence-edit {
