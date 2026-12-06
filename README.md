@@ -1,16 +1,15 @@
 # Manapua
 
-A Chrome extension for sentence mining Japanese from **Netflix** and **YouTube** into Anki.
+A Chrome extension for mining sentences in foreign languages from **Netflix** and **YouTube** into Anki.
 
-- **Subtitle overlay:** Manapua draws the subtitles over the video as normal page text, so Yomitan's Shift+hover works on them directly. This replaces Subadub.
+- **Subtitle overlay:** Manapua draws the subtitles over the video as normal page text, so Yomitan's Shift+hover works on them directly. 
 - **Mining popup:** a 3-step popup over the paused video: pick the sentence and make the card, record and edit the audio, then preview and save.
-- **Sentence selection:** iOS-style handles on the episode's transcript, across several lines if you want. Exactly what you select goes on the card.
-- **Audio:** Manapua records the selected lines plus padding by replaying them in real time. Netflix audio is DRM-protected, so it can't be extracted directly. You can then trim, cut out dead space and preview the clip.
-- **Card update:** when you save, Manapua writes the sentence and the MP3 clip into the card you made with Yomitan. Yomitan still provides the definition, pitch accent graph and word audio.
 
-The result in Anki: Yomitan's word, reading, pitch accent and definitions, plus the sentence and its audio clip from Manapua.
+**The result in Anki**: 
 
 <img src="docs/screenshots/7-anki.png" alt="The finished card in Anki: 高い with its reading, pitch accent graph and definitions, the mined sentence, and play buttons for the word audio and the sentence clip" width="480">
+
+Yomitan's word, reading, pitch accent and definitions, plus the sentence and its audio clip from Manapua.
 
 ## Install (development)
 
