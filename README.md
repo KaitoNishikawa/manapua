@@ -5,11 +5,9 @@ A Chrome extension for mining sentences in foreign languages from **Netflix** an
 - **Subtitle overlay:** Manapua draws the subtitles over the video as normal page text, so Yomitan's Shift+hover works on them directly. 
 - **Mining popup:** a 3-step popup over the paused video: pick the sentence and make the card, record and edit the audio, then preview and save.
 
-**The result in Anki**: 
+**The result in Anki (customizable)**: 
 
 <img src="docs/screenshots/7-anki.png" alt="The finished card in Anki: 高い with its reading, pitch accent graph and definitions, the mined sentence, and play buttons for the word audio and the sentence clip" width="480">
-
-Yomitan's word, reading, pitch accent and definitions, plus the sentence and its audio clip from Manapua.
 
 ## Install (development)
 
@@ -23,44 +21,43 @@ Clicking the toolbar icon opens a small popup with an **On/Off** switch. Off hid
 
 ## Workflow
 
-1. Watch with Manapua's subtitles. Shift+hover any word for a Yomitan definition without leaving the video. The round **字** button next to Mine turns Manapua's subtitles on and off in that tab only (new tabs start from your last choice). Manapua never touches the site's own subtitles: turn those on or off in the player as usual. The round language button (e.g. **JA**) lists every subtitle track the video has; pick one to use it for this video. Manapua picks a track automatically: your Subtitle language from Settings if the video has it, otherwise the site's own default track, otherwise a human-made track over an auto-generated one.
+1. Watch with Manapua's subtitles. The round **字** button next to Mine turns Manapua's subtitles on and off. The round language button (e.g. **JA**) lists every subtitle track the video has; pick one. Manapua picks a track automatically: your Subtitle language from Settings if the video has it, otherwise the site's own default track, otherwise a human-made track over an auto-generated one.
 
    ![Manapua's subtitles over a YouTube video, with the JA track button, the 字 button and the green Mine button next to the player controls](docs/screenshots/1-watch.jpg)
-2. When you want a word, click the green **Mine** button on the video, or press **Alt+K**. The button appears and fades with the player's own controls. The video pauses and the popup opens.
+2. When you want a word, click the green **Mine** button on the video, or press **Alt+K**. The button appears and fades with the player's own controls. 
 3. **Select the sentence.** The line you last hovered with Yomitan's scan key held (Shift, Ctrl, Alt or Meta), or else the line at the playhead, is pre-selected. Drag the blue handles to grow or shrink the selection, or tap a line to select it. Click **Confirm sentence**.
 
    ![The Select the sentence step: two transcript lines highlighted between blue handles](docs/screenshots/2-select.png)
 4. **Make the card.** The popup shows only your sentence. Click it to fix any transcription mistakes; your edit is what goes on the card. Shift+hover the word and click **＋** in Yomitan. Manapua spots the new card in deck `yomi`. Click **Continue**.
 
    ![The Now make the card step, with Yomitan's popup open over 高かった in the sentence](docs/screenshots/3-card.png)
-5. **Record.** A strip of the video's timeline shows the subtitle lines, with yours in yellow. Drag its blue handles if the subtitle timing is off. It zooms and scrolls like the waveform, and **Reset to subtitle timing** puts the handles back. Click the red button or press **Space**. The video jumps back and plays the lines (whole subtitles, plus the padding set in Settings, 0.25 s on each side by default) while Manapua records them, then the **Edit** page opens.
+5. **Record.** A strip of the video's timeline shows the subtitle lines, with yours in yellow. Drag its blue handles if the subtitle timing is off. Click the red button or press **Space**. The video jumps back and plays the lines (whole subtitles, plus the padding set in Settings, 0.25 s on each side by default) while Manapua records them, then the **Edit** page opens.
 
    ![The Record the audio step: a timeline strip with the selected lines in yellow between blue handles, and the red Record button](docs/screenshots/4-record.png)
 
    ![The Edit the audio step: the clip's waveform with a cut-out section and the editing buttons](docs/screenshots/5-edit.png)
-   - **Re-record** (or Back) on the Edit page returns to the Record page; press Record there to record again. If you change the start/end or the sentence after recording, a message says so, but you can still continue with the clip you have.
-   - **Space** plays and pauses; playback resumes where you paused. Clicking the waveform moves the playhead, and keeps playing only if it was already playing.
-   - Drag across the waveform to select a part, then **✂ Cut** it (or press **Delete**/**Backspace**) or **Keep only** that part.
+   - **Re-record** (or Back) on the Edit page returns to the Record page; press Record there to record again.
+   - **Space** plays and pauses.
+   - Click+Drag across the waveform to select a part, then **✂ Cut** it (or press **Delete**/**Backspace**) or **Keep only** that part.
    - **Trim to sentence** cuts the padding down to the subtitle timing.
    - **Ctrl+Z** undoes and **Ctrl+Shift+Z** (or Ctrl+Y) redoes.
-   - Zoom with **Ctrl+scroll** (or a trackpad pinch) over the waveform, the **−/+** buttons, or the **+**/**-** keys, and press **0** to see the whole clip. Zooming centres on the playhead. When zoomed in, scroll or drag the bar under the waveform to move along it. Playback scrolls the view to follow the playhead.
+   - Zoom with **Ctrl+scroll** (or a trackpad pinch) over the waveform, the **−/+** buttons, or the **+**/**-** keys, and press **0** to see the whole clip. When zoomed in, scroll or drag the bar under the waveform to move along it. 
    - **Skip audio** saves the card with just the sentence and leaves the audio field as Yomitan made it.
-6. **Check your card.** Every field is shown with its new value, and the sentence is still editable. Click **Save card**, then **Close**. The video stays paused until you play it.
+6. **Check your card.** Every field is shown with its new value, and the sentence is still editable. Click **Save card**, then **Close**. 
 
    ![The Check your card step, showing the Front, Back and editable Sentence fields](docs/screenshots/6-check.png)
 
-If you close the popup after making the card, Manapua asks whether to keep or delete it.
 
 **Audio sources:**
 - **YouTube** records straight from the video, with no setup.
-- **Netflix** normally records the tab's audio. Chrome only allows that after you invoke the extension on the tab, so press **Alt+K** or open the toolbar popup once per tab. If you opened the popup with the Mine button, the Record step asks for this.
+- **Netflix** normally records the tab's audio. Chrome only allows that after you invoke the extension, so press **Alt+K** or open the toolbar popup. If you opened the popup with the Mine button, the Record step asks for this.
 
 **Netflix on some Windows PCs.** Chrome sometimes plays Netflix through Windows Media Foundation using hardware DRM. Its audio then never passes through Chrome, so tab capture records silence. Manapua detects this from the DRM Netflix uses, or from a silent recording, and records **system audio** for Netflix instead:
 
 1. The first time you click Record in a browsing session, Chrome asks what to share.
 2. Choose **Entire screen** and turn on **Share system audio**.
 
-The share stays on until you stop it from Chrome's sharing bar or the **Sharing screen · Stop** pill at the top of the popup. Anything else playing on the PC during a recording ends up in the clip. You can force either source for Netflix in Options.
+The share stays on until you stop it from Chrome's sharing bar or the **Sharing screen · Stop** pill at the top of the popup. Anything else playing on the PC during a recording ends up in the clip. You can force either source for Netflix in Options.   
 
 ## What gets written to the card
 
