@@ -1,4 +1,4 @@
-/* Toolbar popup: On/Off switch and a link to the settings page. Opening it on a Netflix tab also turns on
+/* Toolbar popup: On/Off switch and links to the settings page and the guide. Opening it on a Netflix tab also turns on
  * tab audio capture there (opening the popup counts as invoking the extension, which tabCapture requires). */
 /* global chrome, manapuaLoadSettings, manapuaSaveSettings */
 'use strict';
@@ -27,6 +27,11 @@ async function init() {
 
   document.getElementById('settings').addEventListener('click', () => {
     chrome.runtime.openOptionsPage();
+    window.close();
+  });
+
+  document.getElementById('guide').addEventListener('click', () => {
+    chrome.tabs.create({ url: chrome.runtime.getURL('src/welcome.html') });
     window.close();
   });
 

@@ -61,10 +61,9 @@
       border-radius: 5px;
       background: #f7f7f7;
     }
-    #settings {
-      display: block;
-      width: 100%;
-      margin-top: 12px;
+    .buttons { display: flex; gap: 8px; margin-top: 12px; }
+    .buttons button {
+      flex: 1;
       padding: 5px 10px;
       border: 1.5px solid var(--grey);
       border-radius: 8px;
@@ -75,7 +74,7 @@
       font-weight: 700;
       cursor: pointer;
     }
-    #settings:hover { background: #f7f7f7; }
+    .buttons button:hover { background: #f7f7f7; }
   </style>
 </head>
 <body>
@@ -84,7 +83,10 @@
     <button id="toggle" title="Turn Manapua on or off"><span class="knob"></span><span class="label">On</span></button>
   </div>
   <div class="hint" id="hint">Press <kbd>Alt+K</kbd> or the <b>Mine</b> button on the video to mine a sentence.</div>
-  <button id="settings">⚙ Settings</button>
+  <div class="buttons">
+    <button id="settings">⚙ Settings</button>
+    <button id="guide">ⓘ Guide</button>
+  </div>
   <script src="shared/settings.js"></script>
   <script src="popup.js"></script>
 </body>
