@@ -62,6 +62,10 @@
   left: 0;
   width: 100%;
   bottom: 10%;
+  /* YouTube's own caption font (read from its captions), on both sites. Digits and Japanese come from
+   * matching fonts this way, instead of Roboto digits next to thin Yu Gothic kana. */
+  font-family: "YouTube Noto", Roboto, Arial, Helvetica, Verdana, "PT Sans Caption", sans-serif;
+  font-weight: normal;
   display: flex;
   flex-direction: column;
   align-items: center;

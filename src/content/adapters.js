@@ -76,10 +76,6 @@ MP.adapters = {
     /** The whole player box (wider than the video for portrait videos); the Mine button sits in its corner. */
     playerEl() { return document.getElementById('movie_player'); },
 
-    // The subtitle overlay uses the same font as YouTube's own captions (their default font, at normal weight),
-    // so digits and Japanese come from matching fonts instead of Roboto digits next to Yu Gothic kana.
-    subtitleFont: '"YouTube Noto", Roboto, Arial, Helvetica, Verdana, "PT Sans Caption", sans-serif',
-
     /** True on a YouTube watch page. */
     isWatchPage() { return location.pathname === '/watch'; },
 
