@@ -105,6 +105,7 @@ MP.App = class App {
     // The caption "window": holds the cue boxes (static backgrounds) and clips the text scrolling inside them.
     this.ovWindow = el('div', { className: 'mp-ov-window' });
     this.overlay = el('div', { id: 'mp-overlay' }, [this.ovWindow]);
+    if (this.adapter.subtitleFont) this.overlay.style.fontFamily = this.adapter.subtitleFont; // the site's caption font
     this.fab = el('button', { id: 'mp-fab', title: 'Mine this sentence (Alt+K)', onclick: () => this.openModal() }, [
       el('span', { className: 'mp-fab-plus', text: '+' }), 'Mine',
     ]);
