@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Manapua",
   "version": "0.1.0",
-  "description": "Sentence mining from Netflix and YouTube: transcript sidebar, audio clip capture and editing, attached to the Anki cards Yomitan creates.",
+  "description": "Sentence mining from Netflix and YouTube: transcript sidebar, audio clip capture and editing, added to Yomitan's Anki cards.",
   "minimum_chrome_version": "116",
   "permissions": ["tabCapture", "offscreen", "storage", "contextMenus"],
   "host_permissions": [
