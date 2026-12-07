@@ -21,6 +21,13 @@ MP.anki.latestNoteId = async function latestNoteId(deck, days = 1) {
   return ids.length ? Math.max(...ids) : 0;
 };
 
+/** Id of the newest note in the watched deck (any deck if none is set), however old, or 0. */
+MP.anki.newestNoteId = async function newestNoteId(deck) {
+  const query = deck ? `"deck:${deck.replace(/"/g, '\\"')}"` : 'deck:*';
+  const ids = await MP.anki.invoke('findNotes', { query });
+  return ids.length ? Math.max(...ids) : 0;
+};
+
 /** notesInfo for one note, or null if it no longer exists. */
 MP.anki.noteInfo = async function noteInfo(id) {
   const [info] = await MP.anki.invoke('notesInfo', { notes: [id] });
@@ -53,16 +60,44 @@ MP.anki.noteLabel = function noteLabel(info, maxLength = 28) {
   return label;
 };
 
+/** The configured sentence/audio field names that the note's type doesn't have. */
+MP.anki.missingFields = function missingFields(info, settings) {
+  return [settings.sentenceField, settings.audioField].filter((f) => f && !(f in info.fields));
+};
+
+/**
+ * Can an existing note (e.g. the last card added) take Manapua's sentence and clip?
+ * Returns { error, warning }: error (a reason it can't be used) or null, and a warning or null when saving
+ * would replace a sentence or Manapua clip that's already on it.
+ */
+MP.anki.checkExistingNote = function checkExistingNote(info, settings) {
+  const missing = MP.anki.missingFields(info, settings);
+  if (missing.length) {
+    const list = missing.map((f) => `"${f}"`).join(' or ');
+    return {
+      error: `Its note type "${info.modelName}" has no ${list} field, so Manapua can't add to it. Make a new card, or check the field names in Settings.`,
+      warning: null,
+    };
+  }
+  /** Field text without HTML or whitespace. */
+  const text = (name) => new DOMParser().parseFromString(`<body>${info.fields[name].value}</body>`, 'text/html').body.textContent.trim();
+  const had = [];
+  if (settings.sentenceField && text(settings.sentenceField)) had.push('a sentence');
+  if (settings.audioField && /\[sound:manapua_[^\]]*\]/.test(info.fields[settings.audioField].value)) had.push('an audio clip from Manapua');
+  return {
+    error: null,
+    warning: had.length ? `This card already has ${had.join(' and ')}. Saving will replace ${had.length > 1 ? 'them' : 'it'}.` : null,
+  };
+};
+
 /**
  * Compute the updated field values for a note. Returns { fields: {name: newValue}, all: {name: value} }.
  * Throws a helpful error if the configured field names don't exist on the note type.
  */
 MP.anki.computeFields = function computeFields(info, settings, sentence, filename) {
   const names = Object.keys(info.fields);
-  for (const f of [settings.sentenceField, settings.audioField]) {
-    if (f && !names.includes(f)) {
-      throw new Error(`Field "${f}" isn't on note type "${info.modelName}". Fields: ${names.join(', ')}. Fix it in Manapua's options.`);
-    }
+  for (const f of MP.anki.missingFields(info, settings)) {
+    throw new Error(`Field "${f}" isn't on note type "${info.modelName}". Fields: ${names.join(', ')}. Fix it in Manapua's options.`);
   }
   const fields = {};
   if (settings.sentenceField) fields[settings.sentenceField] = MP.escapeHtml(sentence);

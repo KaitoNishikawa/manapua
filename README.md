@@ -29,6 +29,7 @@ Clicking the toolbar icon opens a small popup with an **On/Off** switch. Off hid
 
    ![The Select the sentence step: two transcript lines highlighted between blue handles](assets/guide/2-select.png)
 4. **Make the card.** The popup shows only your sentence. Click it to fix any transcription mistakes; your edit is what goes on the card. Shift+hover the word and click **＋** in Yomitan. Manapua spots the new card in deck `yomi`. Click **Continue**.
+   - Already made the card? Click **Use the last card I added instead** to use the newest card in the deck. Manapua shows which card it is and when it was added. It refuses a card whose note type lacks your sentence or audio field, and warns when the card already has a sentence or Manapua clip that saving would replace. Closing the popup never offers to delete a card picked this way.
 
    ![The Now make the card step, with Yomitan's popup open over 高かった in the sentence](assets/guide/3-card.png)
 5. **Record.** A strip of the video's timeline shows the subtitle lines, with yours in yellow. Drag its blue handles if the subtitle timing is off. Click the red button or press **Space**. The video jumps back and plays the lines (whole subtitles, plus the padding set in Settings, 0.25 s on each side by default) while Manapua records them, then the **Edit** page opens.

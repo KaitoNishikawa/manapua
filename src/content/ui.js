@@ -34,6 +34,15 @@ MP.sanitizeHtml = function sanitizeHtml(html) {
   return frag;
 };
 
+/** How long ago a time (ms since the epoch, e.g. an Anki note id) was, in words: "5 minutes ago". */
+function mpAgo(ms) {
+  const s = Math.max(0, (Date.now() - ms) / 1000);
+  if (s < 60) return 'just now';
+  const [n, unit] = s < 3600 ? [s / 60, 'minute'] : s < 86400 ? [s / 3600, 'hour'] : [s / 86400, 'day'];
+  const k = Math.floor(n);
+  return `${k} ${unit}${k === 1 ? '' : 's'} ago`;
+}
+
 /** Compare two transcript positions {i, o}: negative if a is before b. */
 function mpCmp(a, b) {
   return a.i - b.i || a.o - b.o;
@@ -54,6 +63,9 @@ MP.App = class App {
     this.sel = null; // { s, so, e, eo }: start cue/offset, end cue/offset (end exclusive)
     this.hover = null;
     this.note = null;
+    this.noteSource = null; // 'new': Yomitan made it during this session; 'existing': the last card, picked by the user
+    this.noteWarning = null; // for an existing card that already has a sentence/clip
+    this.lastCardError = null; // why the last card couldn't be used
     this.rec = null;
     this.recording = null;
     this.preview = null;
@@ -291,9 +303,12 @@ MP.App = class App {
     if (this.captureMode() === 'tab') this.refreshCaptureStatus();
   }
 
-  /** Close, asking first if a card was created but not finished. */
+  /**
+   * Close, asking first if a card was created but not finished. Only for cards made during this session: an
+   * existing card the user picked was there before, so Manapua never offers to delete it.
+   */
   requestClose() {
-    if (this.note && this.step !== 'done') {
+    if (this.note && this.noteSource === 'new' && this.step !== 'done') {
       this.dialog = 'close';
       this._renderDialog();
     } else {
@@ -319,6 +334,9 @@ MP.App = class App {
   /** Clear everything about the current card attempt. */
   _resetFlow() {
     this.note = null;
+    this.noteSource = null;
+    this.noteWarning = null;
+    this.lastCardError = null;
     this._dropRecording();
     if (this.preview && this.preview.stop) this.preview.stop();
     this.preview = null;
@@ -1023,17 +1041,61 @@ MP.App = class App {
 
   // ============================================================ Card (step 1b)
 
-  /** A note was added in the watched deck while waiting for one: target it. */
+  /** A note was added in the watched deck while on the card step: target it (it replaces a picked last card). */
   async onNewNote(noteId) {
     if (!this.open || this.step !== 'card') return;
     try {
       const info = await MP.anki.noteInfo(noteId);
       if (!info) return;
       this.note = info;
+      this.noteSource = 'new';
+      this.noteWarning = null;
+      this.lastCardError = null;
       this._render();
     } catch (e) {
       this.toast(e.message, 'error');
     }
+  }
+
+  /**
+   * Target the newest card in the watched deck instead of waiting for a new one. Refused, with the reason
+   * shown, if its note type lacks the sentence or audio field.
+   */
+  async useLastCard() {
+    if (this.busy) return;
+    this.busy = 'lastcard';
+    this.lastCardError = null;
+    this._render();
+    const deck = this.settings.watchDeck;
+    try {
+      const id = await MP.anki.newestNoteId(deck);
+      const info = id ? await MP.anki.noteInfo(id) : null;
+      if (!info) {
+        this.lastCardError = deck ? `There are no cards in "${deck}" yet.` : 'There are no cards in Anki yet.';
+      } else {
+        const { error, warning } = MP.anki.checkExistingNote(info, this.settings);
+        if (error) {
+          this.lastCardError = `Your last card, ${MP.anki.noteLabel(info)}, can't be used. ${error}`;
+        } else if (this.step === 'card' && !this.note) { // a new card may have arrived meanwhile; it wins
+          this.note = info;
+          this.noteSource = 'existing';
+          this.noteWarning = warning;
+        }
+      }
+    } catch (e) {
+      this.lastCardError = e.message;
+    }
+    this.busy = '';
+    this._render();
+  }
+
+  /** Drop the picked last card and go back to waiting for a new one. */
+  _unpickLastCard() {
+    this.note = null;
+    this.noteSource = null;
+    this.noteWarning = null;
+    this.watcher.reset();
+    this._render();
   }
 
   /** Update Anki connectivity. */
@@ -1354,15 +1416,19 @@ MP.App = class App {
   /** Step 1b body: the isolated sentence and Yomitan instructions. */
   _bodyCard() {
     const el = MP.el;
+    const existing = this.noteSource === 'existing';
     const parts = [
-      this._heading(this.note ? 'Card created!' : 'Now make the card'),
+      this._heading(!this.note ? 'Now make the card' : existing ? 'Using your last card' : 'Card created!'),
       this._bubble(),
     ];
     if (this.note) {
       parts.push(el('div', { className: 'mp-success' }, [
         el('span', { className: 'mp-check', text: '✓' }),
         el('span', { className: 'mp-success-label', text: MP.anki.noteLabel(this.note) }),
+        existing ? el('span', { className: 'mp-success-when', text: `added ${mpAgo(this.note.noteId)}` }) : null,
       ]));
+      if (existing && this.noteWarning) parts.push(el('div', { className: 'mp-banner mp-banner-yellow', text: this.noteWarning }));
+      if (existing) parts.push(this._btn('Make a new card instead', 'link', () => this._unpickLastCard()));
     } else {
       parts.push(el('ol', { className: 'mp-steps' }, [
         el('li', {}, ['Hold your Yomitan scan key (', el('kbd', { text: 'Shift' }), ' by default) and hover the word you want to learn.']),
@@ -1374,6 +1440,9 @@ MP.App = class App {
         parts.push(el('div', { className: 'mp-waiting' }, [
           el('span', { className: 'mp-dots' }, [el('i'), el('i'), el('i')]), 'Waiting for your card',
         ]));
+        if (this.lastCardError) parts.push(el('div', { className: 'mp-banner mp-banner-red', text: this.lastCardError }));
+        parts.push(this._btn(this.busy === 'lastcard' ? 'Looking for your last card…' : 'Use the last card I added instead', 'link',
+          () => this.useLastCard(), { disabled: this.busy === 'lastcard', title: `The newest card in "${this.settings.watchDeck}"` }));
       }
     }
     return parts;
