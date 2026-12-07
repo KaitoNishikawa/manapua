@@ -9,13 +9,22 @@ The result in Anki (customizable):
 
 <img src="assets/guide/7-anki.png" alt="The finished card in Anki: 高い with its reading, pitch accent graph and definitions, the mined sentence, and play buttons for the word audio and the sentence clip" width="480">
 
-## Install (development)
+## Install
 
-1. Open `chrome://extensions`, turn on **Developer mode**, click **Load unpacked** and choose
-   `\\wsl.localhost\Ubuntu\home\nishikawak\projects\manapua`.
-   If Chrome refuses to load from a WSL path, copy the folder to a Windows path and load that copy.
-2. Anki must be running with AnkiConnect. The first time Manapua talks to Anki, Anki asks whether to allow it. Click **Yes**.
-3. Optional: click the toolbar icon, then **⚙ Settings** (or right-click the icon and choose **Manapua settings**), and click **Test connection**.
+You'll need:
+
+- **Chrome** 116 or newer (other Chromium browsers may work, Firefox doesn't).
+- **Anki** (desktop) with the [AnkiConnect](https://ankiweb.net/shared/info/2055492159) add-on.
+- **[Yomitan](https://yomitan.wiki/)**, set up to create Anki cards.
+
+Then install Manapua:
+
+1. Download `manapua-<version>.zip` from the [latest release](https://github.com/KaitoNishikawa/manapua/releases/latest) and unzip it. (A Chrome Web Store listing is in review.)
+2. Open `chrome://extensions`, turn on **Developer mode**, click **Load unpacked** and choose the unzipped folder.
+3. Keep Anki running. The first time Manapua talks to Anki, Anki asks whether to allow it. Click **Yes**.
+4. Optional: click the toolbar icon, then **⚙ Settings** (or right-click the icon and choose **Manapua Settings**), and click **Test connection**. By default Manapua watches deck `yomi` and writes to fields named `sentence` and `audio`. Any note type with those two fields works; change the names to match your Yomitan setup.
+
+To work on Manapua itself, clone this repo and load the repo folder with **Load unpacked** instead. After changing code, reload the extension and the video tab.
 
 Clicking the toolbar icon opens a small popup with an **On/Off** switch. Off hides everything Manapua adds to the video page.
 
@@ -62,7 +71,7 @@ The share stays on until you stop it from Chrome's sharing bar or the **Sharing 
 
 ## What gets written to the card
 
-With the defaults, which match the `Basic  v2` note type:
+Manapua works with any note type that has a sentence field and an audio field. With the default field names:
 
 | Field      | Value                                                                    |
 |------------|--------------------------------------------------------------------------|

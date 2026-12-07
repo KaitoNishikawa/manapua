@@ -62,5 +62,5 @@ Steps: `select` → `card` → `record` → `edit` → `preview` → `done`. `MP
 
 ## User preferences for this repo
 
-- Default card format is deck `yomi`, note type `Basic  v2` (two spaces), with fields Front, Back, sentence, reading, other, audio. All of it is configurable in Options, so don't hard-code it.
+- Manapua has no note-type setting: it works with any note type that has the configured sentence and audio fields. The defaults are deck `yomi` and fields `sentence` / `audio`, all configurable in Options, so don't hard-code them. (The user's own note type is `Basic  v2`, two spaces, with fields Front, Back, sentence, reading, other, audio; that's just their setup, not a requirement.)
 - UI is a light theme with restrained, Duolingo-inspired styling.

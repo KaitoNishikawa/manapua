@@ -1,7 +1,7 @@
 /* Shared settings: loaded by the service worker (importScripts), the options page and the content scripts. */
 /* global chrome */
 
-/** Default settings. Matches the user's Yomitan card format (deck "yomi", note type "Basic  v2"). */
+/** Default settings. Any note type with the sentence and audio fields works; there is no note-type setting. */
 const MANAPUA_DEFAULTS = {
   enabled: true, // the toolbar popup's On/Off switch: off hides everything Manapua adds to the page
   ankiUrl: 'http://127.0.0.1:8765',
